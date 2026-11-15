@@ -16,6 +16,10 @@ import { ClimatePrevisao, PhotoReportLocation } from "../types";
 interface PhotoReportModalProps {
   forecast: ClimatePrevisao;
   location: PhotoReportLocation;
+  demoNotice?: string;
+  saving?: boolean;
+  onSave?: () => void;
+  onNewReport?: () => void;
   onClose: () => void;
 }
 
@@ -56,6 +60,10 @@ const formatLocation = (report: SavedPhotoReport) =>
 export default function PhotoReportModal({
   forecast,
   location,
+  demoNotice,
+  saving = false,
+  onSave,
+  onNewReport,
   onClose,
 }: PhotoReportModalProps) {
   const [history, setHistory] = useState<SavedPhotoReport[]>([]);
@@ -262,6 +270,12 @@ export default function PhotoReportModal({
           </div>
         </header>
 
+        {demoNotice && (
+          <p className="mb-5 rounded-lg border border-amber-400/20 bg-amber-500/10 p-3 text-sm text-amber-200">
+            {demoNotice}
+          </p>
+        )}
+
         {showHistory ? (
           <div className="space-y-3">
             {historyError && (
@@ -450,19 +464,20 @@ export default function PhotoReportModal({
               <div className="flex flex-col gap-2 sm:min-w-52">
                 <button
                   type="button"
-                  onClick={downloadReport}
+                  onClick={onNewReport ?? downloadReport}
                   className="flex items-center justify-center gap-2 rounded-lg border border-white/15 px-4 py-2.5 text-xs font-semibold text-slate-200 transition hover:bg-white/10"
                 >
                   <FileText size={15} />
-                  Gerar Outro Relatório
+                  {onNewReport ? "Gerar outro relatório" : "Gerar Outro Relatório"}
                 </button>
                 <button
                   type="button"
-                  onClick={saveToHistory}
-                  className="flex items-center justify-center gap-2 rounded-lg border border-white/15 px-4 py-2.5 text-xs font-semibold text-slate-200 transition hover:bg-white/10"
+                  onClick={onSave ?? saveToHistory}
+                  disabled={saving}
+                  className="flex items-center justify-center gap-2 rounded-lg border border-white/15 px-4 py-2.5 text-xs font-semibold text-slate-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Save size={15} />
-                  Salvar no histórico
+                  {saving ? "Salvando..." : "Salvar no histórico"}
                 </button>
                 <button
                   type="button"

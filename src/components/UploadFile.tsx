@@ -129,16 +129,6 @@ export default function UploadFile({ canCalculate, onCalculate }: UploadFileProp
                         </select>
                     </label>
 
-                    <label className="block">
-                        <span className="mb-2 block text-[11px] uppercase tracking-[0.16em] text-[#888]">Bairro</span>
-                        <input
-                            type="text"
-                            value={neighborhood}
-                            onChange={(event) => setNeighborhood(event.target.value)}
-                            placeholder="Ex: Mooca"
-                            className="h-11 w-full rounded-xl border border-white/20 bg-[#111] px-4 text-sm text-white placeholder:text-[#555] outline-none transition-colors focus:border-white/50"
-                        />
-                    </label>
 
                     <label className="block">
                         <span className="mb-2 block text-[11px] uppercase tracking-[0.16em] text-[#888]">Rua</span>
