@@ -28,7 +28,6 @@ interface SavedPhotoReport {
   savedAt: string;
   photoName: string;
   zone: string;
-  neighborhood: string;
   street: string;
   forecast: ClimatePrevisao;
 }
@@ -43,7 +42,6 @@ const isSavedPhotoReport = (value: unknown): value is SavedPhotoReport => {
     typeof report.savedAt === "string" &&
     typeof report.photoName === "string" &&
     typeof report.zone === "string" &&
-    typeof report.neighborhood === "string" &&
     typeof report.street === "string" &&
     typeof report.forecast === "object" &&
     report.forecast !== null &&
@@ -53,7 +51,7 @@ const isSavedPhotoReport = (value: unknown): value is SavedPhotoReport => {
 };
 
 const formatLocation = (report: SavedPhotoReport) =>
-  [report.street, report.neighborhood, report.zone, report.forecast.distrito]
+  [report.street, report.zone, report.forecast.distrito]
     .filter(Boolean)
     .join(" • ");
 
@@ -77,9 +75,8 @@ export default function PhotoReportModal({
     savedAt: new Date().toISOString(),
     photoName: location.photo.name,
     zone: location.zone,
-    neighborhood: location.neighborhood,
     street: location.street,
-    forecast,
+    forecast
   };
   const isCurrentReport = activeReport === null;
   const probability = Math.round(report.forecast.probabilidade_dia * 100);

@@ -167,10 +167,10 @@ export default function Portal() {
       {page === "rua" && <>
         <h1 className="mb-2 text-2xl">Previsão por rua</h1>
         <p className="mb-6 text-sm text-slate-400">Envie uma foto e informe a localização para gerar um relatório demonstrativo.</p>
-        <UploadFile canCalculate onCalculate={({ photo, zone, neighborhood, street }) => {
-          const address = [street, neighborhood].map((value) => value.trim()).filter(Boolean).join(", ");
+        <UploadFile canCalculate onCalculate={({ photo, zone, street }) => {
+          const address = [street].map((value) => value.trim()).filter(Boolean).join(", ");
           if (!zone || !address) {
-            setError("Informe a zona e a rua ou o bairro.");
+            setError("Informe a zona e a rua.");
             return;
           }
           if (address.length > 255) {
@@ -209,7 +209,7 @@ export default function Portal() {
     </main>}
     {showReport && draft && page === "rua" && <PhotoReportModal
       forecast={demoForecast(draft.region)}
-      location={{ photo: draft.file, zone: draft.region, neighborhood: "", street: draft.address }}
+      location={{ photo: draft.file, zone: draft.region, street: draft.address }}
       demoNotice="Exemplo fictício: a foto não foi analisada e esta previsão não utiliza dados meteorológicos. Não use este resultado para decisões de segurança."
       saving={busy}
       onSave={saveReport}
