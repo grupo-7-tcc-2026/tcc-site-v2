@@ -4,7 +4,7 @@ import { CloudRain, Radio, Clock, TrendingUp } from "lucide-react";
 
 interface PrecipitationChartProps {
   data: HorarioCritico[];
-  nivelRisco: string;
+  nivelRisco?: string;
 }
 
 export default function PrecipitationChart({ data, nivelRisco }: PrecipitationChartProps) {
@@ -43,7 +43,7 @@ export default function PrecipitationChart({ data, nivelRisco }: PrecipitationCh
     : "";
 
   const getRiskGradientColor = () => {
-    switch (nivelRisco.toLowerCase()) {
+    switch (nivelRisco?.toLowerCase()) {
       case "muito alto":
         return { stroke: "stroke-red-500", fill: "url(#red-grad)", dotColor: "#ef4444", accentBg: "bg-red-500/10", border: 'border-red-500/20', text: 'text-red-400' };
       case "alto":

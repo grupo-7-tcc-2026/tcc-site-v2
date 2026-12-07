@@ -6,8 +6,11 @@ const acceptedFileTypes = ["image/png", "image/jpeg", "image/webp"];
 
 interface UploadFileProps {
   canCalculate: boolean;
-  onCalculate: (location: PhotoReportLocation) => void;
+  onCalculate: (location: PhotoReportLocation, locationNotice?: string) => void;
 }
+
+const locationNotice =
+  "A localização não foi encontrada em nossa base de dados disponível.";
 
 export default function UploadFile({
   canCalculate,
@@ -16,9 +19,10 @@ export default function UploadFile({
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [zone, setZone] = useState("");
   const [street, setStreet] = useState("");
   const [submitError, setSubmitError] = useState("");
+  const [submitNotice, setSubmitNotice] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const selectFile = (file: File | undefined) => {
     if (!file) return;
@@ -37,7 +41,7 @@ export default function UploadFile({
     selectFile(event.dataTransfer.files[0]);
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!selectedFile) {
       setSubmitError("Envie uma foto para calcular a previsão.");
@@ -47,27 +51,60 @@ export default function UploadFile({
       setSubmitError("A previsão do distrito ainda não está disponível.");
       return;
     }
+    if (!street.trim()) {
+      setSubmitError("Informe a rua.");
+      return;
+    }
 
-    onCalculate({ photo: selectedFile, zone, street });
+    const location = { imagem: selectedFile, rua: street.trim() };
+    setSubmitError("");
+    setSubmitNotice("");
+    setIsSubmitting(true);
+
+    try {
+      const locationNotFound = await handlePhotoForecast(location);
+      const notice = locationNotFound ? locationNotice : undefined;
+      setSubmitNotice(notice ?? "");
+      onCalculate(location, notice);
+    } catch (error) {
+      console.error("Erro ao enviar foto para previsão:", error);
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : "Erro ao gerar relatório. Tente novamente mais tarde.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handlePhotoForecast = async (location: PhotoReportLocation) => {
-    try {
-      const response = await fetch(
-        `${import.meta.env.VITE_APP_URL}/gerar-relatorio`,
-        {
-          method: "POST",
-          body: JSON.stringify(location),
-        },
-      );
-      if (!response.ok) {
-        throw new Error("Erro ao gerar relatório. Tente novamente mais tarde.");
-      }
-      const data = await response.json();
-      
-    } catch (error) {
-      console.error(error);
+  const handlePhotoForecast = async (
+    location: PhotoReportLocation,
+  ): Promise<boolean> => {
+    const formData = new FormData();
+    formData.append("imagem", location.imagem, location.imagem.name);
+    formData.append("rua", location.rua);
+
+    const response = await fetch(
+      `${import.meta.env.VITE_APP_URL}/status-alagamento`,
+      {
+        method: "POST",
+        body: formData,
+      },
+    );
+    if (!response.ok) {
+      throw new Error("Erro ao gerar relatório. Tente novamente mais tarde.");
     }
+
+    const body = await response.text();
+    if (!body) return false;
+
+    const data: unknown = JSON.parse(body);
+    return (
+      typeof data === "object" &&
+      data !== null &&
+      Object.prototype.hasOwnProperty.call(data, "aviso_localizacao")
+    );
   };
 
   return (
@@ -147,24 +184,6 @@ export default function UploadFile({
         <div className="mt-6 space-y-5">
           <label className="block">
             <span className="mb-2 block text-[11px] uppercase tracking-[0.16em] text-[#888]">
-              Zona
-            </span>
-            <select
-              value={zone}
-              onChange={(event) => setZone(event.target.value)}
-              className="h-11 w-full appearance-none rounded-xl border border-white/20 bg-[#111] px-4 text-sm text-white outline-none transition-colors focus:border-white/50"
-            >
-              <option value="">Selecionar zona</option>
-              <option value="Centro">Centro</option>
-              <option value="Norte">Zona Norte</option>
-              <option value="Sul">Zona Sul</option>
-              <option value="Leste">Zona Leste</option>
-              <option value="Oeste">Zona Oeste</option>
-            </select>
-          </label>
-
-          <label className="block">
-            <span className="mb-2 block text-[11px] uppercase tracking-[0.16em] text-[#888]">
               Rua
             </span>
             <input
@@ -179,10 +198,10 @@ export default function UploadFile({
 
         <button
           type="submit"
-          disabled={!canCalculate}
+          disabled={!canCalculate || isSubmitting}
           className="mt-8 h-12 w-full rounded-xl bg-white px-4 text-sm font-semibold text-black transition-colors hover:bg-[#e6b82e] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
         >
-          Calcular Previsão
+          {isSubmitting ? "Enviando..." : "Calcular Previsão"}
         </button>
         {!canCalculate && (
           <p className="mt-3 text-center text-xs text-amber-300/80">
@@ -192,6 +211,11 @@ export default function UploadFile({
         {submitError && (
           <p role="alert" className="mt-3 text-center text-xs text-red-300">
             {submitError}
+          </p>
+        )}
+        {submitNotice && (
+          <p role="status" className="mt-3 text-center text-xs text-amber-300">
+            {submitNotice}
           </p>
         )}
       </div>

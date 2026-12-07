@@ -35,13 +35,18 @@ export default function App() {
   const [modalFile, setModalFile] = useState(false);
   const [photoReportLocation, setPhotoReportLocation] =
     useState<PhotoReportLocation | null>(null);
+  const [photoReportNotice, setPhotoReportNotice] = useState("");
 
   const toggleModalFile = () => {
     setModalFile((isOpen) => !isOpen);
   };
 
-  const handlePhotoForecast = (location: PhotoReportLocation) => {
+  const handlePhotoForecast = (
+    location: PhotoReportLocation,
+    notice?: string,
+  ) => {
     setPhotoReportLocation(location);
+    setPhotoReportNotice(notice ?? "");
     setModalFile(false);
   };
 
@@ -262,7 +267,11 @@ export default function App() {
         <PhotoReportModal
           forecast={previsao}
           location={photoReportLocation}
-          onClose={() => setPhotoReportLocation(null)}
+          locationNotice={photoReportNotice}
+          onClose={() => {
+            setPhotoReportLocation(null);
+            setPhotoReportNotice("");
+          }}
         />
       )}
 

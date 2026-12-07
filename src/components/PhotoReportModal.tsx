@@ -16,6 +16,7 @@ import { ClimatePrevisao, PhotoReportLocation } from "../types";
 interface PhotoReportModalProps {
   forecast: ClimatePrevisao;
   location: PhotoReportLocation;
+  locationNotice?: string;
   demoNotice?: string;
   saving?: boolean;
   onSave?: () => void;
@@ -27,7 +28,6 @@ interface SavedPhotoReport {
   id: string;
   savedAt: string;
   photoName: string;
-  zone: string;
   street: string;
   forecast: ClimatePrevisao;
 }
@@ -41,7 +41,6 @@ const isSavedPhotoReport = (value: unknown): value is SavedPhotoReport => {
     typeof report.id === "string" &&
     typeof report.savedAt === "string" &&
     typeof report.photoName === "string" &&
-    typeof report.zone === "string" &&
     typeof report.street === "string" &&
     typeof report.forecast === "object" &&
     report.forecast !== null &&
@@ -51,13 +50,14 @@ const isSavedPhotoReport = (value: unknown): value is SavedPhotoReport => {
 };
 
 const formatLocation = (report: SavedPhotoReport) =>
-  [report.street, report.zone, report.forecast.distrito]
+  [report.street, report.forecast.distrito]
     .filter(Boolean)
     .join(" • ");
 
 export default function PhotoReportModal({
   forecast,
   location,
+  locationNotice,
   demoNotice,
   saving = false,
   onSave,
@@ -73,9 +73,8 @@ export default function PhotoReportModal({
   const report = activeReport ?? {
     id: "current",
     savedAt: new Date().toISOString(),
-    photoName: location.photo.name,
-    zone: location.zone,
-    street: location.street,
+    photoName: location.imagem.name,
+    street: location.rua,
     forecast
   };
   const isCurrentReport = activeReport === null;
@@ -94,10 +93,10 @@ export default function PhotoReportModal({
       return;
     }
 
-    const url = URL.createObjectURL(location.photo);
+    const url = URL.createObjectURL(location.imagem);
     setPhotoUrl(url);
     return () => URL.revokeObjectURL(url);
-  }, [isCurrentReport, location.photo]);
+  }, [isCurrentReport, location.imagem]);
 
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -270,6 +269,14 @@ export default function PhotoReportModal({
         {demoNotice && (
           <p className="mb-5 rounded-lg border border-amber-400/20 bg-amber-500/10 p-3 text-sm text-amber-200">
             {demoNotice}
+          </p>
+        )}
+        {locationNotice && (
+          <p
+            role="status"
+            className="mb-5 rounded-lg border border-amber-400/20 bg-amber-500/10 p-3 text-sm text-amber-200"
+          >
+            {locationNotice}
           </p>
         )}
 

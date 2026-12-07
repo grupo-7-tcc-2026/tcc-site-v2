@@ -31,9 +31,8 @@ export interface ClimatePrevisao {
 }
 
 export interface PhotoReportLocation {
-  photo: File;
-  zone: string;
-  street: string;
+  imagem: File;
+  rua: string;
 }
 
 export interface District {

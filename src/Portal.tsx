@@ -8,9 +8,9 @@ import { LogOut, UserRound } from "lucide-react";
 type Page = "geral" | "rua" | "historico" | "login" | "cadastro";
 type User = { id: number; name: string; email: string };
 type Report = { id: number; region: string; address: string; probability: number; is_demo: boolean; created_at: string };
-type Draft = { region: string; address: string; file: File };
-const demoForecast = (region: string): ClimatePrevisao => ({
-  distrito: region,
+type Draft = { address: string; file: File };
+const demoForecast = (address: string): ClimatePrevisao => ({
+  distrito: address,
   horario_analise: new Date().toLocaleTimeString("pt-BR"),
   data_analise: new Date().toLocaleDateString("pt-BR"),
   fonte: "Demonstração",
@@ -139,7 +139,7 @@ export default function Portal() {
     setError("");
     try {
       await request("/reports", { method: "POST", body: JSON.stringify({
-        region: draft.region, address: draft.address, image: await fileBase64(draft.file),
+        region: draft.address, address: draft.address, image: await fileBase64(draft.file),
       }) }, token);
       setShowReport(false);
       navigate("historico");
@@ -167,10 +167,10 @@ export default function Portal() {
       {page === "rua" && <>
         <h1 className="mb-2 text-2xl">Previsão por rua</h1>
         <p className="mb-6 text-sm text-slate-400">Envie uma foto e informe a localização para gerar um relatório demonstrativo.</p>
-        <UploadFile canCalculate onCalculate={({ photo, zone, street }) => {
+        <UploadFile canCalculate onCalculate={({ imagem: photo, rua: street }) => {
           const address = [street].map((value) => value.trim()).filter(Boolean).join(", ");
-          if (!zone || !address) {
-            setError("Informe a zona e a rua.");
+          if (!address) {
+            setError("Informe a rua.");
             return;
           }
           if (address.length > 255) {
@@ -181,7 +181,7 @@ export default function Portal() {
             setError("Envie uma imagem de até 5 MB.");
             return;
           }
-          setDraft({ region: zone, address, file: photo });
+          setDraft({ address, file: photo });
           setShowReport(true);
           setError("");
         }} />
@@ -208,8 +208,8 @@ export default function Portal() {
         : <div className={panel}><h1 className="text-xl">Histórico</h1><p className="my-4 text-slate-400">Faça login para acessar seus relatórios.</p><button className={button} onClick={() => navigate("login")}>Entrar</button></div>)}
     </main>}
     {showReport && draft && page === "rua" && <PhotoReportModal
-      forecast={demoForecast(draft.region)}
-      location={{ photo: draft.file, zone: draft.region, street: draft.address }}
+      forecast={demoForecast(draft.address)}
+      location={{ imagem: draft.file, rua: draft.address }}
       demoNotice="Exemplo fictício: a foto não foi analisada e esta previsão não utiliza dados meteorológicos. Não use este resultado para decisões de segurança."
       saving={busy}
       onSave={saveReport}
