@@ -35,6 +35,59 @@ export interface PhotoReportLocation {
   rua: string;
 }
 
+export interface StatusAlagamentoResponse {
+  data_hora_consulta?: string;
+  criterio_busca?: {
+    tipo?: string;
+    rua?: string;
+  };
+  chuva_ultimas_3h_mm?: number;
+  qtd_bueiros?: number;
+  capacidade_escoamento_m3_s?: {
+    min?: number;
+    media?: number;
+    max?: number;
+  };
+  bueiros_menor_capacidade?: Array<{
+    id_bueiro: number;
+    via: string;
+    capacidade_escoamento_m3_s: number;
+  }>;
+  status?: string;
+  alagamento?: boolean;
+  probabilidades?: Record<string, number>;
+  assertividade?: number;
+  acuracia_modelo?: number | null;
+  analise_imagem?: {
+    disponivel?: boolean;
+    tem_lixo?: boolean;
+    quantidade_lixo?: number;
+    assertividade?: number;
+    confianca_minima?: number;
+    imagem?: {
+      largura?: number;
+      altura?: number;
+    };
+    deteccoes?: Array<{
+      confianca: number;
+      caixa?: {
+        x1: number;
+        y1: number;
+        x2: number;
+        y2: number;
+      };
+    }>;
+    metricas_modelo?: {
+      precisao?: number;
+      recall?: number;
+      mAP50?: number;
+      mAP50_95?: number;
+    };
+  };
+  aviso_localizacao?: boolean;
+  aviso_lixo?: string | null;
+}
+
 export interface District {
   id: number;
   nome: string;

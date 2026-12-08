@@ -4,8 +4,12 @@ import RiskWidget from "./components/RiskWidget";
 import PrecipitationChart from "./components/PrecipitationChart";
 import { fetchDistricts } from "./districtsData";
 import distritosSP from "../assets/data/trusted_district.json";
-import { PhotoReportLocation } from "./types";
-import { ClimatePrevisao, District } from "./types";
+import {
+  ClimatePrevisao,
+  District,
+  PhotoReportLocation,
+  StatusAlagamentoResponse,
+} from "./types";
 import booleanPointInPolygon from "@turf/boolean-point-in-polygon";
 import { point } from "@turf/helpers";
 import {
@@ -36,6 +40,8 @@ export default function App() {
   const [photoReportLocation, setPhotoReportLocation] =
     useState<PhotoReportLocation | null>(null);
   const [photoReportNotice, setPhotoReportNotice] = useState("");
+  const [photoReportAnalysis, setPhotoReportAnalysis] =
+    useState<StatusAlagamentoResponse | null>(null);
 
   const toggleModalFile = () => {
     setModalFile((isOpen) => !isOpen);
@@ -44,9 +50,11 @@ export default function App() {
   const handlePhotoForecast = (
     location: PhotoReportLocation,
     notice?: string,
+    analysis?: StatusAlagamentoResponse,
   ) => {
     setPhotoReportLocation(location);
     setPhotoReportNotice(notice ?? "");
+    setPhotoReportAnalysis(analysis ?? null);
     setModalFile(false);
   };
 
@@ -268,9 +276,11 @@ export default function App() {
           forecast={previsao}
           location={photoReportLocation}
           locationNotice={photoReportNotice}
+          statusAnalysis={photoReportAnalysis ?? undefined}
           onClose={() => {
             setPhotoReportLocation(null);
             setPhotoReportNotice("");
+            setPhotoReportAnalysis(null);
           }}
         />
       )}

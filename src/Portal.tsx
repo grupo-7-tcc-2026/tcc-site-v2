@@ -2,13 +2,18 @@ import { useEffect, useState, type FormEvent } from "react";
 import App from "./App";
 import UploadFile from "./components/UploadFile";
 import PhotoReportModal from "./components/PhotoReportModal";
-import { ClimatePrevisao } from "./types";
+import { ClimatePrevisao, StatusAlagamentoResponse } from "./types";
 import { LogOut, UserRound } from "lucide-react";
 
 type Page = "geral" | "rua" | "historico" | "login" | "cadastro";
 type User = { id: number; name: string; email: string };
 type Report = { id: number; region: string; address: string; probability: number; is_demo: boolean; created_at: string };
-type Draft = { address: string; file: File };
+type Draft = {
+  address: string;
+  file: File;
+  statusAnalysis?: StatusAlagamentoResponse;
+  locationNotice?: string;
+};
 const demoForecast = (address: string): ClimatePrevisao => ({
   distrito: address,
   horario_analise: new Date().toLocaleTimeString("pt-BR"),
@@ -139,11 +144,13 @@ export default function Portal() {
     setError("");
     try {
       await request("/reports", { method: "POST", body: JSON.stringify({
-        region: draft.address, address: draft.address, image: await fileBase64(draft.file),
+        region: draft.address,
+        address: draft.address,
+        img: await fileBase64(draft.file),
       }) }, token);
       setShowReport(false);
       navigate("historico");
-      setNotice("Relatório demonstrativo salvo no histórico.");
+      setNotice("Relatório salvo no histórico.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Não foi possível salvar o relatório.");
     } finally { setBusy(false); }
@@ -167,7 +174,7 @@ export default function Portal() {
       {page === "rua" && <>
         <h1 className="mb-2 text-2xl">Previsão por rua</h1>
         <p className="mb-6 text-sm text-slate-400">Envie uma foto e informe a localização para gerar um relatório demonstrativo.</p>
-        <UploadFile canCalculate onCalculate={({ imagem: photo, rua: street }) => {
+        <UploadFile canCalculate onCalculate={({ imagem: photo, rua: street }, locationNotice, statusAnalysis) => {
           const address = [street].map((value) => value.trim()).filter(Boolean).join(", ");
           if (!address) {
             setError("Informe a rua.");
@@ -181,7 +188,7 @@ export default function Portal() {
             setError("Envie uma imagem de até 5 MB.");
             return;
           }
-          setDraft({ address, file: photo });
+          setDraft({ address, file: photo, statusAnalysis, locationNotice });
           setShowReport(true);
           setError("");
         }} />
@@ -210,7 +217,9 @@ export default function Portal() {
     {showReport && draft && page === "rua" && <PhotoReportModal
       forecast={demoForecast(draft.address)}
       location={{ imagem: draft.file, rua: draft.address }}
-      demoNotice="Exemplo fictício: a foto não foi analisada e esta previsão não utiliza dados meteorológicos. Não use este resultado para decisões de segurança."
+      statusAnalysis={draft.statusAnalysis}
+      locationNotice={draft.locationNotice}
+      demoNotice={!draft.statusAnalysis ? "Exemplo fictício: a foto não foi analisada e esta previsão não utiliza dados meteorológicos. Não use este resultado para decisões de segurança." : undefined}
       saving={busy}
       onSave={saveReport}
       onNewReport={() => setShowReport(false)}

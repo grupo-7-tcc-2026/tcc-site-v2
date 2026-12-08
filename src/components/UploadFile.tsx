@@ -1,16 +1,184 @@
 import { DragEvent, FormEvent, useRef, useState } from "react";
 import { Check, ImagePlus, Upload } from "lucide-react";
-import { PhotoReportLocation } from "../types";
+import { PhotoReportLocation, StatusAlagamentoResponse } from "../types";
 
 const acceptedFileTypes = ["image/png", "image/jpeg", "image/webp"];
 
 interface UploadFileProps {
   canCalculate: boolean;
-  onCalculate: (location: PhotoReportLocation, locationNotice?: string) => void;
+  onCalculate: (
+    location: PhotoReportLocation,
+    locationNotice?: string,
+    analysis?: StatusAlagamentoResponse,
+  ) => void;
 }
 
 const locationNotice =
   "A localização não foi encontrada em nossa base de dados disponível.";
+
+type JsonRecord = Record<string, unknown>;
+
+const isRecord = (value: unknown): value is JsonRecord =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const readRecord = (record: JsonRecord, key: string) =>
+  isRecord(record[key]) ? record[key] : undefined;
+
+const readString = (record: JsonRecord, key: string) => {
+  const value = record[key];
+  return typeof value === "string" ? value : undefined;
+};
+
+const readNullableString = (value: unknown): string | null | undefined => {
+  if (value === null) return null;
+  return typeof value === "string" ? value : undefined;
+};
+
+const readNumber = (record: JsonRecord, key: string) => {
+  const value = record[key];
+  return typeof value === "number" && Number.isFinite(value)
+    ? value
+    : undefined;
+};
+
+const readBoolean = (record: JsonRecord, key: string) => {
+  const value = record[key];
+  return typeof value === "boolean" ? value : undefined;
+};
+
+const readProbabilities = (record: JsonRecord | undefined) => {
+  if (!record) return undefined;
+  const probabilities: Record<string, number> = {};
+  Object.entries(record).forEach(([label, probability]) => {
+    if (typeof probability === "number" && Number.isFinite(probability)) {
+      probabilities[label] = probability;
+    }
+  });
+  return Object.keys(probabilities).length ? probabilities : undefined;
+};
+
+const parseStatusAlagamentoResponse = (
+  value: unknown,
+): StatusAlagamentoResponse | null => {
+  if (!isRecord(value)) return null;
+
+  const search = readRecord(value, "criterio_busca");
+  const capacity = readRecord(value, "capacidade_escoamento_m3_s");
+  const imageAnalysis = readRecord(value, "analise_imagem");
+  const image = imageAnalysis && readRecord(imageAnalysis, "imagem");
+  const modelMetrics =
+    imageAnalysis && readRecord(imageAnalysis, "metricas_modelo");
+  const rawDetections = imageAnalysis?.deteccoes;
+  const detections: Array<{ confianca: number }> = [];
+  if (Array.isArray(rawDetections)) {
+    rawDetections.forEach((item) => {
+      if (!isRecord(item)) return;
+      const confidence = readNumber(item, "confianca");
+      if (confidence === undefined) return;
+
+      const box = readRecord(item, "caixa");
+      const x1 = box && readNumber(box, "x1");
+      const y1 = box && readNumber(box, "y1");
+      const x2 = box && readNumber(box, "x2");
+      const y2 = box && readNumber(box, "y2");
+      const caixa =
+        x1 !== undefined &&
+        y1 !== undefined &&
+        x2 !== undefined &&
+        y2 !== undefined
+          ? { x1, y1, x2, y2 }
+          : undefined;
+
+      detections.push({ confianca: confidence, caixa });
+    });
+  }
+  const drainsWithCapacity: NonNullable<
+    StatusAlagamentoResponse["bueiros_menor_capacidade"]
+  > = [];
+  const rawDrains = value.bueiros;
+  if (Array.isArray(rawDrains)) {
+    rawDrains.forEach((item) => {
+      if (!isRecord(item)) return;
+      const id = readNumber(item, "id_bueiro");
+      const via = readString(item, "via");
+      const capacityValue = readNumber(item, "capacidade_escoamento_m3_s");
+      if (id !== undefined && via && capacityValue !== undefined) {
+        drainsWithCapacity.push({
+          id_bueiro: id,
+          via,
+          capacidade_escoamento_m3_s: capacityValue,
+        });
+      }
+    });
+  }
+  const lowestCapacityDrains = drainsWithCapacity
+    .sort(
+      (first, second) =>
+        first.capacidade_escoamento_m3_s -
+        second.capacidade_escoamento_m3_s,
+    )
+    .slice(0, 3);
+  const hasLocationNotice = Object.prototype.hasOwnProperty.call(
+    value,
+    "aviso_localizacao",
+  );
+  if (typeof value.status !== "string" && !hasLocationNotice) return null;
+
+  return {
+    data_hora_consulta: readString(value, "data_hora_consulta"),
+    criterio_busca: search
+      ? {
+          tipo: readString(search, "tipo"),
+          rua: readString(search, "rua"),
+        }
+      : undefined,
+    chuva_ultimas_3h_mm: readNumber(value, "chuva_ultimas_3h_mm"),
+    qtd_bueiros: readNumber(value, "qtd_bueiros"),
+    capacidade_escoamento_m3_s: capacity
+      ? {
+          min: readNumber(capacity, "min"),
+          media: readNumber(capacity, "media"),
+          max: readNumber(capacity, "max"),
+        }
+      : undefined,
+    bueiros_menor_capacidade: lowestCapacityDrains,
+    status: readString(value, "status"),
+    alagamento: readBoolean(value, "alagamento"),
+    probabilidades: readProbabilities(readRecord(value, "probabilidades")),
+    assertividade: readNumber(value, "assertividade"),
+    acuracia_modelo:
+      value.acuracia_modelo === null
+        ? null
+        : readNumber(value, "acuracia_modelo"),
+    analise_imagem: imageAnalysis
+      ? {
+          disponivel: readBoolean(imageAnalysis, "disponivel"),
+          tem_lixo: readBoolean(imageAnalysis, "tem_lixo"),
+          quantidade_lixo: readNumber(imageAnalysis, "quantidade_lixo"),
+          assertividade: readNumber(imageAnalysis, "assertividade"),
+          confianca_minima: readNumber(imageAnalysis, "confianca_minima"),
+          imagem: image
+            ? {
+                largura: readNumber(image, "largura"),
+                altura: readNumber(image, "altura"),
+              }
+            : undefined,
+          deteccoes: detections
+            .sort((first, second) => second.confianca - first.confianca),
+          metricas_modelo: modelMetrics
+            ? {
+                precisao: readNumber(modelMetrics, "precisao"),
+                recall: readNumber(modelMetrics, "recall"),
+                mAP50: readNumber(modelMetrics, "mAP50"),
+                mAP50_95: readNumber(modelMetrics, "mAP50_95"),
+              }
+            : undefined,
+        }
+      : undefined,
+    aviso_localizacao: hasLocationNotice,
+    aviso_lixo: readNullableString(value.aviso_lixo),
+  };
+};
 
 export default function UploadFile({
   canCalculate,
@@ -62,10 +230,10 @@ export default function UploadFile({
     setIsSubmitting(true);
 
     try {
-      const locationNotFound = await handlePhotoForecast(location);
-      const notice = locationNotFound ? locationNotice : undefined;
+      const analysis = await handlePhotoForecast(location);
+      const notice = analysis.aviso_localizacao ? locationNotice : undefined;
       setSubmitNotice(notice ?? "");
-      onCalculate(location, notice);
+      onCalculate(location, notice, analysis);
     } catch (error) {
       console.error("Erro ao enviar foto para previsão:", error);
       setSubmitError(
@@ -80,7 +248,7 @@ export default function UploadFile({
 
   const handlePhotoForecast = async (
     location: PhotoReportLocation,
-  ): Promise<boolean> => {
+  ): Promise<StatusAlagamentoResponse> => {
     const formData = new FormData();
     formData.append("imagem", location.imagem, location.imagem.name);
     formData.append("rua", location.rua);
@@ -96,15 +264,18 @@ export default function UploadFile({
       throw new Error("Erro ao gerar relatório. Tente novamente mais tarde.");
     }
 
-    const body = await response.text();
-    if (!body) return false;
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch {
+      throw new Error("O servidor retornou uma resposta inválida para o relatório.");
+    }
 
-    const data: unknown = JSON.parse(body);
-    return (
-      typeof data === "object" &&
-      data !== null &&
-      Object.prototype.hasOwnProperty.call(data, "aviso_localizacao")
-    );
+    const analysis = parseStatusAlagamentoResponse(payload);
+    if (!analysis) {
+      throw new Error("O servidor não retornou dados de análise do alagamento.");
+    }
+    return analysis;
   };
 
   return (
