@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import {
   ClimatePrevisao,
+  HorarioCritico,
   PhotoReportLocation,
   StatusAlagamentoResponse,
 } from "../types";
@@ -85,6 +86,28 @@ const isStatusAnalysis = (
   ) {
     return false;
   }
+  const districtForecast = value.previsao_distrito;
+  if (districtForecast !== undefined) {
+    if (!isRecord(districtForecast)) return false;
+    const hours = districtForecast.horarios;
+    if (
+      hours !== undefined &&
+      (!Array.isArray(hours) ||
+        !hours.every(
+          (item) =>
+            isRecord(item) &&
+            isFiniteNumber(item.hora) &&
+            Number.isInteger(item.hora) &&
+            item.hora >= 0 &&
+            item.hora <= 23 &&
+            isFiniteNumber(item.prob_alagamento) &&
+            item.prob_alagamento >= 0 &&
+            item.prob_alagamento <= 1,
+        ))
+    ) {
+      return false;
+    }
+  }
   const drains = value.bueiros_menor_capacidade;
   if (
     drains !== undefined &&
@@ -150,6 +173,145 @@ const formatLocation = (report: SavedPhotoReport) =>
   [report.street, report.forecast.distrito]
     .filter(Boolean)
     .join(" • ");
+
+function HourlyProbabilityChart({ hours }: { hours: HorarioCritico[] }) {
+  const width = 900;
+  const plotLeft = 68;
+  const plotRight = 884;
+  const plotTop = 24;
+  const plotBottom = 232;
+  const points = hours.map((item, index) => {
+    const x =
+      hours.length < 2
+        ? (plotLeft + plotRight) / 2
+        : plotLeft + (index / (hours.length - 1)) * (plotRight - plotLeft);
+    const probability = Math.max(0, Math.min(1, item.prob_alagamento));
+    const y = plotBottom - probability * (plotBottom - plotTop);
+    return { x, y, hour: item.hora, probability };
+  });
+  const linePath = points
+    .map(({ x, y }, index) => `${index === 0 ? "M" : "L"} ${x} ${y}`)
+    .join(" ");
+  const areaPath =
+    points.length > 0
+      ? `M ${points[0].x} ${plotBottom} ${points
+          .map(({ x, y }) => `L ${x} ${y}`)
+          .join(" ")} L ${points[points.length - 1].x} ${plotBottom} Z`
+      : "";
+
+  return (
+    <section className="rounded-xl border border-white/10 bg-[#050506] p-4 sm:p-5">
+      <header className="mb-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-slate-300">
+            <Clock3 size={20} />
+          </span>
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-300">
+              Probabilidade por horário
+            </h3>
+            <p className="mt-1 text-xs text-slate-400">
+              Variação do risco de inundação nas próximas horas
+            </p>
+          </div>
+        </div>
+        <span className="rounded-lg border border-white/10 px-3 py-2 font-mono text-[11px] text-sky-300">
+          Previsão horária
+        </span>
+      </header>
+
+      <div className="overflow-x-auto rounded-xl border border-white/[0.06]">
+        <svg
+          viewBox={`0 0 ${width} 270`}
+          role="img"
+          aria-label="Gráfico de probabilidade de alagamento por horário"
+          className="block min-w-[720px] w-full"
+        >
+          <defs>
+            <linearGradient id="hourly-probability-fill" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor="#00c889" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="#00c889" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {[0, 0.25, 0.5, 0.75, 1].map((value) => {
+            const y = plotBottom - value * (plotBottom - plotTop);
+            return (
+              <g key={value}>
+                <line
+                  x1={plotLeft}
+                  x2={plotRight}
+                  y1={y}
+                  y2={y}
+                  stroke="rgba(255,255,255,0.08)"
+                  strokeDasharray="5 6"
+                />
+                <text
+                  x={plotLeft - 12}
+                  y={y + 4}
+                  fill="#7d9bb8"
+                  fontSize="12"
+                  textAnchor="end"
+                >
+                  {Math.round(value * 100)}%
+                </text>
+              </g>
+            );
+          })}
+          {areaPath && <path d={areaPath} fill="url(#hourly-probability-fill)" />}
+          {linePath && (
+            <path
+              d={linePath}
+              fill="none"
+              stroke="#00c889"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
+          {points.map(({ x, y, hour, probability }) => (
+            <g key={`${hour}-${x}`}>
+              <circle
+                cx={x}
+                cy={y}
+                r="5"
+                fill="#00c889"
+                stroke="#06110e"
+                strokeWidth="1.5"
+              />
+              <text
+                x={x}
+                y="256"
+                fill="#7d9bb8"
+                fontSize="12"
+                textAnchor="middle"
+              >
+                {hour}h
+              </text>
+              <title>{`${hour}h: ${Math.round(probability * 100)}%`}</title>
+            </g>
+          ))}
+        </svg>
+      </div>
+
+      <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {points.map(({ hour, probability }) => (
+          <div
+            key={hour}
+            className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-black/20 px-3 py-3"
+          >
+            <span className="font-mono text-xs text-slate-400">
+              {hour}:00
+            </span>
+            <strong className="flex items-center gap-2 font-mono text-xs text-white">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              {Math.round(probability * 100)}%
+            </strong>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 interface StatusReportDetailsProps {
   analysis: StatusAlagamentoResponse;
@@ -223,6 +385,7 @@ function StatusReportDetails({
     ["mAP50", metrics?.mAP50],
     ["mAP50–95", metrics?.mAP50_95],
   ];
+  const hourlyForecast = analysis.previsao_distrito?.horarios ?? [];
 
   return (
     <div className="space-y-5">
@@ -531,6 +694,10 @@ function StatusReportDetails({
           </p>
         </section>
       </div>
+
+      {hourlyForecast.length > 0 && (
+        <HourlyProbabilityChart hours={hourlyForecast} />
+      )}
 
       {/* <section className="rounded-xl border border-white/10 bg-[#050506] p-4 sm:p-5">
         <div className="flex items-center gap-2">
