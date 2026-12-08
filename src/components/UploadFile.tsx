@@ -69,7 +69,10 @@ const parseStatusAlagamentoResponse = (
   const modelMetrics =
     imageAnalysis && readRecord(imageAnalysis, "metricas_modelo");
   const rawDetections = imageAnalysis?.deteccoes;
-  const detections: Array<{ confianca: number }> = [];
+  const detections: Array<{
+    confianca: number;
+    caixa?: { x1: number; y1: number; x2: number; y2: number };
+  }> = [];
   if (Array.isArray(rawDetections)) {
     rawDetections.forEach((item) => {
       if (!isRecord(item)) return;
