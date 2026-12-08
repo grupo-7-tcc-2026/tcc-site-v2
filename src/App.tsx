@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import DistrictSelector from "./components/DistrictSelector";
 import RiskWidget from "./components/RiskWidget";
 import PrecipitationChart from "./components/PrecipitationChart";
@@ -36,6 +36,8 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState("");
   const [districts, setDistricts] = useState<District[]>([]);
+  const hasResolvedLocation = useRef(false);
+  const hasManuallySelectedDistrict = useRef(false);
   const [modalFile, setModalFile] = useState(false);
   const [photoReportLocation, setPhotoReportLocation] =
     useState<PhotoReportLocation | null>(null);
@@ -61,8 +63,14 @@ export default function App() {
   useEffect(() => {
     fetchDistricts().then((items) => {
       setDistricts(items);
-      if (items.length) setSelectedDistrict(items[0].nome);
-      else setError("A API não retornou distritos.");
+      if (!items.length) {
+        setError("A API não retornou distritos.");
+      } else if (
+        !hasResolvedLocation.current &&
+        !hasManuallySelectedDistrict.current
+      ) {
+        setSelectedDistrict((current) => current || items[0].nome);
+      }
     }).catch((err) => {
       console.error(err);
       setError("Não foi possível carregar os distritos.");
@@ -115,6 +123,11 @@ export default function App() {
   }
 
   useEffect(() => {
+    if (!navigator.geolocation) {
+      console.warn("Geolocalização não está disponível neste navegador.");
+      return;
+    }
+
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         console.log(
@@ -126,11 +139,12 @@ export default function App() {
           coords.latitude,
           coords.longitude,
         );
+        hasResolvedLocation.current = true;
 
-        if (distrito) {
-          setSelectedDistrict(distrito);
-        } else {
+        if (!distrito) {
           console.warn("Localização fora dos distritos de São Paulo");
+        } else if (!hasManuallySelectedDistrict.current) {
+          setSelectedDistrict(distrito);
         }
       },
       (error) => console.error("Erro ao obter localização:", error),
@@ -291,7 +305,10 @@ export default function App() {
         <div className="lg:col-span-4 h-full flex flex-col">
           <DistrictSelector
             selectedDistrict={selectedDistrict}
-            onSelectDistrict={(name) => setSelectedDistrict(name)}
+            onSelectDistrict={(name) => {
+              hasManuallySelectedDistrict.current = true;
+              setSelectedDistrict(name);
+            }}
             districts={districts}
           />
         </div>
