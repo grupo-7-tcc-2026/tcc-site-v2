@@ -15,39 +15,50 @@ export default function RiskWidget({ data }: RiskWidgetProps) {
   const strokeDashoffset = circumference - (prob * circumference);
 
   const getRiskColors = (risk: string) => {
-    switch (risk.toLowerCase()) {
-      case "muito alto":
-        return {
-          bg: "bg-red-500/10 border-red-500/20",
-          badge: "bg-red-700 text-white",
-          text: "text-red-400",
-          glow: "shadow-[0_0_15px_rgba(239,68,68,0.15)]",
-          stroke: "stroke-red-600"
-        };
-      case "alto":
-        return {
-          bg: "bg-orange-500/10 border-orange-500/20",
-          badge: "bg-orange-600 text-white",
-          text: "text-orange-400",
-          glow: "shadow-[0_0_12px_rgba(249,115,22,0.15)]",
-          stroke: "stroke-orange-500"
-        };
-      case "médio":
-        return {
-          bg: "bg-yellow-500/10 border-yellow-500/20",
-          badge: "bg-yellow-500/20 text-yellow-500 border border-yellow-500/30",
-          text: "text-yellow-400",
-          glow: "shadow-[0_0_10px_rgba(234,179,8,0.1)]",
-          stroke: "stroke-yellow-500"
-        };
-      default:
-        return {
-          bg: "bg-green-500/10 border-green-500/20",
-          badge: "bg-green-500/20 text-green-400 border border-green-500/30",
-          text: "text-green-400",
-          glow: "shadow-[0_0_10px_rgba(34,197,94,0.1)]",
-          stroke: "stroke-green-500"
-        };
+    if (!risk) {
+      return {
+        bg: "bg-green-500/10 border-green-500/20",
+        badge: "bg-green-500/20 text-green-400 border border-green-500/30",
+        text: "text-green-400",
+        glow: "shadow-[0_0_10px_rgba(34,197,94,0.1)]",
+        stroke: "stroke-green-500"
+      };
+    } else {
+
+      switch (risk.toLowerCase()) {
+        case "muito alto":
+          return {
+            bg: "bg-red-500/10 border-red-500/20",
+            badge: "bg-red-700 text-white",
+            text: "text-red-400",
+            glow: "shadow-[0_0_15px_rgba(239,68,68,0.15)]",
+            stroke: "stroke-red-600"
+          };
+        case "alto":
+          return {
+            bg: "bg-orange-500/10 border-orange-500/20",
+            badge: "bg-orange-600 text-white",
+            text: "text-orange-400",
+            glow: "shadow-[0_0_12px_rgba(249,115,22,0.15)]",
+            stroke: "stroke-orange-500"
+          };
+        case "médio":
+          return {
+            bg: "bg-yellow-500/10 border-yellow-500/20",
+            badge: "bg-yellow-500/20 text-yellow-500 border border-yellow-500/30",
+            text: "text-yellow-400",
+            glow: "shadow-[0_0_10px_rgba(234,179,8,0.1)]",
+            stroke: "stroke-yellow-500"
+          };
+        default:
+          return {
+            bg: "bg-green-500/10 border-green-500/20",
+            badge: "bg-green-500/20 text-green-400 border border-green-500/30",
+            text: "text-green-400",
+            glow: "shadow-[0_0_10px_rgba(34,197,94,0.1)]",
+            stroke: "stroke-green-500"
+          };
+      }
     }
   };
 

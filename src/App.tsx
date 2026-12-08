@@ -2,10 +2,14 @@ import { useState, useEffect } from "react";
 import DistrictSelector from "./components/DistrictSelector";
 import RiskWidget from "./components/RiskWidget";
 import PrecipitationChart from "./components/PrecipitationChart";
-import { SP_DISTRICTS } from "./districtsData";
+import { fetchDistricts } from "./districtsData";
 import distritosSP from "../assets/data/trusted_district.json";
-
-import { ClimatePrevisao } from "./types";
+import {
+  ClimatePrevisao,
+  District,
+  PhotoReportLocation,
+  StatusAlagamentoResponse,
+} from "./types";
 import booleanPointInPolygon from "@turf/boolean-point-in-polygon";
 import { point } from "@turf/helpers";
 import {
@@ -14,6 +18,8 @@ import {
   AlertTriangle,
   Clock,
   BookOpen,
+  HeartHandshake,
+  Server,
   ImagePlus,
   CloudLightning,
   Map,
@@ -21,6 +27,7 @@ import {
   X,
 } from "lucide-react";
 import UploadFile from "./components/UploadFile";
+import PhotoReportModal from "./components/PhotoReportModal";
 
 export default function App() {
   const [selectedDistrict, setSelectedDistrict] = useState("");
@@ -28,17 +35,39 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState("");
+  const [districts, setDistricts] = useState<District[]>([]);
   const [modalFile, setModalFile] = useState(false);
+  const [photoReportLocation, setPhotoReportLocation] =
+    useState<PhotoReportLocation | null>(null);
+  const [photoReportNotice, setPhotoReportNotice] = useState("");
+  const [photoReportAnalysis, setPhotoReportAnalysis] =
+    useState<StatusAlagamentoResponse | null>(null);
 
   const toggleModalFile = () => {
-    setModalFile(!modalFile);
+    setModalFile((isOpen) => !isOpen);
+  };
+
+  const handlePhotoForecast = (
+    location: PhotoReportLocation,
+    notice?: string,
+    analysis?: StatusAlagamentoResponse,
+  ) => {
+    setPhotoReportLocation(location);
+    setPhotoReportNotice(notice ?? "");
+    setPhotoReportAnalysis(analysis ?? null);
+    setModalFile(false);
   };
 
   useEffect(() => {
-    if (!selectedDistrict && SP_DISTRICTS.length > 0) {
-      setSelectedDistrict(SP_DISTRICTS[0].nome);
-    }
-  }, [selectedDistrict]);
+    fetchDistricts().then((items) => {
+      setDistricts(items);
+      if (items.length) setSelectedDistrict(items[0].nome);
+      else setError("A API não retornou distritos.");
+    }).catch((err) => {
+      console.error(err);
+      setError("Não foi possível carregar os distritos.");
+    });
+  }, []);
 
   // Keep a digital clock ticking to represent real-time stream status
   useEffect(() => {
@@ -138,7 +167,7 @@ export default function App() {
   }, [selectedDistrict]);
 
   const handleRefresh = () => {
-    const districtToFetch = selectedDistrict || SP_DISTRICTS[0]?.nome || "";
+    const districtToFetch = selectedDistrict || districts[0]?.nome || "";
     if (!districtToFetch) return;
 
     fetchPrevisao(districtToFetch);
@@ -146,14 +175,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#030303] text-slate-200 flex flex-col font-sans select-none selection:bg-red-500/10 selection:text-red-400">
-      {/* GLOBAL ALERTER BANNER */}
-      <div className="bg-red-500/5 border-b border-red-500/15 py-2 px-4 text-center text-[10px] font-bold tracking-[0.15em] uppercase text-red-500 shadow-sm flex items-center justify-center gap-2">
-        <CloudLightning size={12} className="animate-pulse" />
-        <span>
-          Aviso de Evento Climático Extremo • Monitore as Regiões Críticas e
-          Áreas de Encosta
-        </span>
-      </div>
 
       {/* TOP HEADER MENU NAVIGATION bar */}
       <header className="border-b border-white/5 bg-[#070708]/90 backdrop-blur-md sticky top-0 z-50 px-6 md:px-12 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-4">
@@ -242,10 +263,26 @@ export default function App() {
               onClick={toggleModalFile}
             />
             <div className="mt-8">
-              <UploadFile />
+              <UploadFile
+                canCalculate={Boolean(previsao) && !loading}
+                onCalculate={handlePhotoForecast}
+              />
             </div>
           </div>
         </div>
+      )}
+      {photoReportLocation && previsao && (
+        <PhotoReportModal
+          forecast={previsao}
+          location={photoReportLocation}
+          locationNotice={photoReportNotice}
+          statusAnalysis={photoReportAnalysis ?? undefined}
+          onClose={() => {
+            setPhotoReportLocation(null);
+            setPhotoReportNotice("");
+            setPhotoReportAnalysis(null);
+          }}
+        />
       )}
 
       {/* CORE FRAME CONTAINER LAYOUT */}
@@ -255,6 +292,7 @@ export default function App() {
           <DistrictSelector
             selectedDistrict={selectedDistrict}
             onSelectDistrict={(name) => setSelectedDistrict(name)}
+            districts={districts}
           />
         </div>
 
