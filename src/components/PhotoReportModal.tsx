@@ -364,6 +364,7 @@ function StatusReportDetails({
             {showPhoto && photoUrl ? (
               <div className="relative mx-auto mt-4 w-full max-w-[620px] overflow-hidden rounded-lg border border-white/10 bg-black">
                 <img
+                  id="photo-report-image"
                   src={photoUrl}
                   alt={`Imagem analisada: ${photoName}`}
                   onLoad={(event) => {
@@ -737,6 +738,26 @@ export default function PhotoReportModal({
     }
   };
 
+  const printReport = async () => {
+    if (isCurrentReport && !photoUrl) {
+      setHistoryError("A imagem ainda está sendo carregada. Tente imprimir novamente.");
+      return;
+    }
+
+    const images = Array.from(
+      document.querySelectorAll<HTMLImageElement>("#photo-report-print-root img"),
+    );
+    try {
+      await Promise.all(images.map((image) => image.decode()));
+    } catch {
+      setHistoryError("Não foi possível carregar a imagem para a pré-visualização do PDF.");
+      return;
+    }
+
+    setHistoryError("");
+    window.print();
+  };
+
   const downloadReport = () => {
     const analysisContent = analysis
       ? [
@@ -882,6 +903,7 @@ export default function PhotoReportModal({
 
   return (
     <div
+      id="photo-report-print-root"
       className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm sm:p-6"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -896,18 +918,59 @@ export default function PhotoReportModal({
       >
         <style>{`
           @media print {
+            html, body {
+              height: auto !important;
+              min-height: min-content !important;
+              overflow: visible !important;
+            }
             body * { visibility: hidden !important; }
-            #photo-report-dialog, #photo-report-dialog * { visibility: visible !important; }
+            body:has(#photo-report-print-root)
+              *:has(#photo-report-print-root):not(#photo-report-print-root) {
+              display: contents !important;
+            }
+            body:has(#photo-report-print-root)
+              *:not(:has(#photo-report-print-root)):not(#photo-report-print-root):not(#photo-report-print-root *) {
+              display: none !important;
+            }
+            #photo-report-print-root,
+            #photo-report-print-root * { visibility: visible !important; }
+            #photo-report-print-root {
+              position: static !important;
+              inset: auto !important;
+              display: block !important;
+              width: auto !important;
+              height: auto !important;
+              min-height: 0 !important;
+              overflow: visible !important;
+              padding: 0 !important;
+              background: white !important;
+              backdrop-filter: none !important;
+            }
             #photo-report-dialog {
-              position: absolute !important;
-              inset: 0 auto auto 0 !important;
+              position: static !important;
+              inset: auto !important;
+              display: block !important;
               width: 100% !important;
               max-width: none !important;
+              height: auto !important;
               max-height: none !important;
               overflow: visible !important;
+              margin: 0 !important;
+              padding: 0 !important;
               border: 0 !important;
-              background: #09090b !important;
+              border-radius: 0 !important;
+              background: white !important;
+              color: #09090b !important;
               box-shadow: none !important;
+            }
+            #photo-report-image {
+              display: block !important;
+              visibility: visible !important;
+              width: 100% !important;
+              max-width: 100% !important;
+              max-height: none !important;
+              height: auto !important;
+              object-fit: contain !important;
             }
           }
         `}</style>
@@ -1211,7 +1274,7 @@ export default function PhotoReportModal({
                 </button>
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={printReport}
                   className="flex items-center justify-center gap-2 rounded-lg bg-amber-400 px-4 py-2.5 text-xs font-bold text-black transition hover:bg-amber-300"
                 >
                   <Download size={15} />

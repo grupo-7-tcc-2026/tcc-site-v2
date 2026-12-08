@@ -9,7 +9,8 @@
 
 @media print {
   body:has([role="dialog"]) {
-    height: 0;
+    height: auto;
+    min-height: 100%;
     overflow: visible;
   }
   body * {
