@@ -31,7 +31,7 @@ export interface ClimatePrevisao {
 }
 
 export interface PhotoReportLocation {
-  imagem: File;
+  imagem?: File;
   rua: string;
 }
 

@@ -10,7 +10,7 @@ type User = { id: number; name: string; email: string };
 type Report = { id: number; region: string; address: string; probability: number; is_demo: boolean; created_at: string };
 type Draft = {
   address: string;
-  file: File;
+  file?: File;
   statusAnalysis?: StatusAlagamentoResponse;
   locationNotice?: string;
 };
@@ -146,7 +146,7 @@ export default function Portal() {
       await request("/reports", { method: "POST", body: JSON.stringify({
         region: draft.address,
         address: draft.address,
-        img: await fileBase64(draft.file),
+        ...(draft.file ? { img: await fileBase64(draft.file) } : {}),
       }) }, token);
       setShowReport(false);
       navigate("historico");
@@ -173,7 +173,7 @@ export default function Portal() {
     {page === "geral" ? <App /> : <main className="mx-auto max-w-5xl px-6 py-8">
       {page === "rua" && <>
         <h1 className="mb-2 text-2xl">Previsão por rua</h1>
-        <p className="mb-6 text-sm text-slate-400">Envie uma foto e informe a localização para gerar um relatório demonstrativo.</p>
+        <p className="mb-6 text-sm text-slate-400">Envie uma foto (opcional) e informe a localização para gerar um relatório.</p>
         <UploadFile canCalculate onCalculate={({ imagem: photo, rua: street }, locationNotice, statusAnalysis) => {
           const address = [street].map((value) => value.trim()).filter(Boolean).join(", ");
           if (!address) {
@@ -184,7 +184,7 @@ export default function Portal() {
             setError("O endereço deve ter no máximo 255 caracteres.");
             return;
           }
-          if (photo.size > 5 * 1024 * 1024) {
+          if (photo && photo.size > 5 * 1024 * 1024) {
             setError("Envie uma imagem de até 5 MB.");
             return;
           }
