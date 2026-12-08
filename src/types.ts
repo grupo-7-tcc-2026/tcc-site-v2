@@ -37,6 +37,12 @@ export interface PhotoReportLocation {
 
 export interface StatusAlagamentoResponse {
   data_hora_consulta?: string;
+  previsao_distrito?: {
+    data?: string;
+    data_hora_captura?: string;
+    probabilidade_dia?: number;
+    horarios?: HorarioCritico[];
+  };
   criterio_busca?: {
     tipo?: string;
     rua?: string;

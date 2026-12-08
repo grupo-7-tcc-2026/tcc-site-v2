@@ -57,6 +57,36 @@ const readProbabilities = (record: JsonRecord | undefined) => {
   return Object.keys(probabilities).length ? probabilities : undefined;
 };
 
+const readHourlyForecast = (record: JsonRecord | undefined) => {
+  const rawHours = record?.horarios;
+  if (!Array.isArray(rawHours)) return undefined;
+
+  const hours = rawHours.flatMap((item) => {
+    if (!isRecord(item)) return [];
+    const hour = readNumber(item, "hora");
+    const probability = readNumber(item, "prob_alagamento");
+    if (
+      hour === undefined ||
+      !Number.isInteger(hour) ||
+      hour < 0 ||
+      hour > 23 ||
+      probability === undefined ||
+      probability < 0 ||
+      probability > 1
+    ) {
+      return [];
+    }
+
+    return [{
+      hora: hour,
+      prob_alagamento: probability,
+      intensidade_chuva: readString(item, "intensidade_chuva"),
+    }];
+  });
+
+  return hours.length ? hours : undefined;
+};
+
 const parseStatusAlagamentoResponse = (
   value: unknown,
 ): StatusAlagamentoResponse | null => {
@@ -64,6 +94,7 @@ const parseStatusAlagamentoResponse = (
 
   const search = readRecord(value, "criterio_busca");
   const capacity = readRecord(value, "capacidade_escoamento_m3_s");
+  const districtForecast = readRecord(value, "previsao_distrito");
   const imageAnalysis = readRecord(value, "analise_imagem");
   const image = imageAnalysis && readRecord(imageAnalysis, "imagem");
   const modelMetrics =
@@ -129,6 +160,20 @@ const parseStatusAlagamentoResponse = (
 
   return {
     data_hora_consulta: readString(value, "data_hora_consulta"),
+    previsao_distrito: districtForecast
+      ? {
+          data: readString(districtForecast, "data"),
+          data_hora_captura: readString(
+            districtForecast,
+            "data_hora_captura",
+          ),
+          probabilidade_dia: readNumber(
+            districtForecast,
+            "probabilidade_dia",
+          ),
+          horarios: readHourlyForecast(districtForecast),
+        }
+      : undefined,
     criterio_busca: search
       ? {
           tipo: readString(search, "tipo"),
