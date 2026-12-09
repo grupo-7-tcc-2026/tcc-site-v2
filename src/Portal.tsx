@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import App from "./App";
 import UploadFile from "./components/UploadFile";
 import PhotoReportModal from "./components/PhotoReportModal";
-import { ClimatePrevisao, StatusAlagamentoResponse } from "./types";
+import distritosSP from "../assets/data/trusted_district.json";
+import { ClimatePrevisao, District, StatusAlagamentoResponse } from "./types";
 import { LogOut, UserRound } from "lucide-react";
 
 type Page = "geral" | "rua" | "historico" | "login" | "cadastro";
@@ -10,7 +11,7 @@ type User = { id: number; name: string; email: string };
 type Report = { id: number; region: string; address: string; probability: number; is_demo: boolean; created_at: string };
 type Draft = {
   address: string;
-  file: File;
+  file?: File;
   statusAnalysis?: StatusAlagamentoResponse;
   locationNotice?: string;
 };
@@ -36,6 +37,14 @@ const API = import.meta.env.VITE_APP_URL;
 const input = "w-full rounded-lg border border-white/15 bg-[#050506] p-3 text-sm text-white focus:outline-none focus:border-red-400";
 const button = "rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-300 hover:bg-red-500/20 disabled:opacity-50";
 const panel = "rounded-2xl border border-white/10 bg-[#09090b] p-6";
+const reportRegions = ["Centro", "Norte", "Sul", "Leste", "Oeste"] as const;
+
+const isReportRegion = (value: unknown): value is District["regiao"] =>
+  typeof value === "string" &&
+  reportRegions.some((region) => region === value);
+
+const normalizeName = (value: string) =>
+  value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 class ApiError extends Error {
   constructor(message: string, readonly status: number) {
@@ -54,6 +63,22 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
     if (response.headers.get("content-type")?.includes("application/json")) {
       const body = await response.json();
       if (typeof body.detail === "string") message = body.detail;
+      else if (Array.isArray(body.detail)) {
+        const issues = body.detail.flatMap((item: unknown) => {
+          if (!item || typeof item !== "object") return [];
+          const issue = item as { loc?: unknown; msg?: unknown };
+          if (typeof issue.msg !== "string") return [];
+          const location = Array.isArray(issue.loc)
+            ? issue.loc.filter(
+                (part): part is string | number =>
+                  typeof part === "string" || typeof part === "number",
+              )
+            : [];
+          const field = location.slice(1).join(".");
+          return [field ? `${field}: ${issue.msg}` : issue.msg];
+        });
+        if (issues.length) message = issues.join("; ");
+      }
     }
     throw new ApiError(message, response.status);
   }
@@ -140,13 +165,54 @@ export default function Portal() {
       setNotice("Faça login para salvar o relatório. Seus dados permanecem nesta aba.");
       return;
     }
+    if (!draft.file) {
+      setError(
+        "A API de relatórios exige uma imagem para salvar. Envie uma foto para guardar este relatório.",
+      );
+      return;
+    }
+
     setBusy(true);
     setError("");
     try {
+      const districtName = draft.statusAnalysis?.distrito;
+      if (!districtName) {
+        throw new Error(
+          "A análise não informou o distrito necessário para salvar o relatório.",
+        );
+      }
+
+      const probability = Object.entries(
+        draft.statusAnalysis?.probabilidades ?? {},
+      ).find(([label]) => normalizeName(label.trim()) === "alagamento")?.[1];
+      if (
+        typeof probability !== "number" ||
+        !Number.isFinite(probability) ||
+        probability < 0 ||
+        probability > 1
+      ) {
+        throw new Error(
+          "A análise não retornou uma probabilidade de alagamento válida para salvar.",
+        );
+      }
+
+      const district = distritosSP.features.find(
+        (item) =>
+          normalizeName(item.properties.nome) === normalizeName(districtName),
+      );
+      const region = district?.properties["região"];
+      if (!isReportRegion(region)) {
+        throw new Error(
+          `Não foi possível encontrar a zona do distrito "${districtName}".`,
+        );
+      }
+
       await request("/reports", { method: "POST", body: JSON.stringify({
-        region: draft.address,
+        region,
         address: draft.address,
-        img: await fileBase64(draft.file),
+        image: await fileBase64(draft.file),
+        probability,
+        is_demo: false,
       }) }, token);
       setShowReport(false);
       navigate("historico");
@@ -173,7 +239,7 @@ export default function Portal() {
     {page === "geral" ? <App /> : <main className="mx-auto max-w-5xl px-6 py-8">
       {page === "rua" && <>
         <h1 className="mb-2 text-2xl">Previsão por rua</h1>
-        <p className="mb-6 text-sm text-slate-400">Envie uma foto e informe a localização para gerar um relatório demonstrativo.</p>
+        <p className="mb-6 text-sm text-slate-400">Envie uma foto (opcional) e informe a localização para gerar um relatório.</p>
         <UploadFile canCalculate onCalculate={({ imagem: photo, rua: street }, locationNotice, statusAnalysis) => {
           const address = [street].map((value) => value.trim()).filter(Boolean).join(", ");
           if (!address) {
@@ -184,7 +250,7 @@ export default function Portal() {
             setError("O endereço deve ter no máximo 255 caracteres.");
             return;
           }
-          if (photo.size > 5 * 1024 * 1024) {
+          if (photo && photo.size > 5 * 1024 * 1024) {
             setError("Envie uma imagem de até 5 MB.");
             return;
           }

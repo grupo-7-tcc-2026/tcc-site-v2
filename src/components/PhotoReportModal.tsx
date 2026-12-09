@@ -830,7 +830,7 @@ export default function PhotoReportModal({
   const report = activeReport ?? {
     id: "current",
     savedAt: new Date().toISOString(),
-    photoName: location.imagem.name,
+    photoName: location.imagem?.name ?? "Imagem não enviada",
     street: location.rua,
     forecast,
     statusAnalysis,
@@ -854,6 +854,11 @@ export default function PhotoReportModal({
 
   useEffect(() => {
     if (!isCurrentReport) {
+      setPhotoUrl(null);
+      return;
+    }
+
+    if (!location.imagem) {
       setPhotoUrl(null);
       return;
     }
@@ -906,7 +911,7 @@ export default function PhotoReportModal({
   };
 
   const printReport = async () => {
-    if (isCurrentReport && !photoUrl) {
+    if (isCurrentReport && location.imagem && !photoUrl) {
       setHistoryError("A imagem ainda está sendo carregada. Tente imprimir novamente.");
       return;
     }

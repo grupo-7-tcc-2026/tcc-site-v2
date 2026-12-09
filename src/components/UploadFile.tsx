@@ -1,4 +1,4 @@
-import { DragEvent, FormEvent, useRef, useState } from "react";
+import { DragEvent, FormEvent, useEffect, useRef, useState } from "react";
 import { Check, ImagePlus, Upload } from "lucide-react";
 import { PhotoReportLocation, StatusAlagamentoResponse } from "../types";
 
@@ -160,6 +160,7 @@ const parseStatusAlagamentoResponse = (
 
   return {
     data_hora_consulta: readString(value, "data_hora_consulta"),
+    distrito: readString(value, "distrito"),
     previsao_distrito: districtForecast
       ? {
           data: readString(districtForecast, "data"),
@@ -235,10 +236,22 @@ export default function UploadFile({
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [street, setStreet] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [submitNotice, setSubmitNotice] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!selectedFile) {
+      setPreviewUrl(null);
+      return;
+    }
+
+    const url = URL.createObjectURL(selectedFile);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [selectedFile]);
 
   const selectFile = (file: File | undefined) => {
     if (!file) return;
@@ -259,10 +272,6 @@ export default function UploadFile({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!selectedFile) {
-      setSubmitError("Envie uma foto para calcular a previsão.");
-      return;
-    }
     if (!canCalculate) {
       setSubmitError("A previsão do distrito ainda não está disponível.");
       return;
@@ -272,7 +281,10 @@ export default function UploadFile({
       return;
     }
 
-    const location = { imagem: selectedFile, rua: street.trim() };
+    const location: PhotoReportLocation = {
+      imagem: selectedFile ?? undefined,
+      rua: street.trim(),
+    };
     setSubmitError("");
     setSubmitNotice("");
     setIsSubmitting(true);
@@ -297,17 +309,17 @@ export default function UploadFile({
   const handlePhotoForecast = async (
     location: PhotoReportLocation,
   ): Promise<StatusAlagamentoResponse> => {
-    const formData = new FormData();
-    formData.append("imagem", location.imagem, location.imagem.name);
-    formData.append("rua", location.rua);
-
-    const response = await fetch(
-      `${import.meta.env.VITE_APP_URL}/status-alagamento`,
-      {
-        method: "POST",
-        body: formData,
-      },
-    );
+    const endpoint = `${import.meta.env.VITE_APP_URL}/status-alagamento`;
+    let response: Response;
+    if (location.imagem) {
+      const formData = new FormData();
+      formData.append("imagem", location.imagem, location.imagem.name);
+      formData.append("rua", location.rua);
+      response = await fetch(endpoint, { method: "POST", body: formData });
+    } else {
+      const query = new URLSearchParams({ rua: location.rua });
+      response = await fetch(`${endpoint}?${query}`, { method: "GET" });
+    }
     if (!response.ok) {
       throw new Error("Erro ao gerar relatório. Tente novamente mais tarde.");
     }
@@ -353,7 +365,7 @@ export default function UploadFile({
           }
         }}
         onDrop={handleDrop}
-        className={`group flex min-h-[420px] w-full cursor-pointer flex-col items-center justify-center rounded-[15px] border transition-colors focus:outline-none focus:ring-2 focus:ring-white/40 ${
+        className={`group relative flex min-h-[420px] w-full cursor-pointer flex-col items-center justify-center overflow-hidden rounded-[15px] border transition-colors focus:outline-none focus:ring-2 focus:ring-white/40 ${
           isDragging
             ? "border-white/60 bg-white/[0.06]"
             : "border-white/20 bg-[#191919] hover:border-white/40 hover:bg-[#1d1d1d]"
@@ -367,34 +379,53 @@ export default function UploadFile({
           onChange={(event) => selectFile(event.target.files?.[0])}
         />
 
-        <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-full border border-white/20 text-[#999] transition-colors group-hover:border-white/35 group-hover:text-white">
-          {selectedFile ? (
-            <Check size={28} strokeWidth={1.5} />
-          ) : (
-            <Upload size={28} strokeWidth={1.5} />
-          )}
-        </div>
-
-        {selectedFile ? (
+        {previewUrl && (
           <>
-            <p className="max-w-[85%] truncate text-sm font-semibold text-white">
-              {selectedFile.name}
-            </p>
-            <p className="mt-2 text-xs text-[#858585]">
-              Clique para escolher outra foto
-            </p>
-          </>
-        ) : (
-          <>
-            <p className="text-sm font-semibold text-[#aaa] transition-colors group-hover:text-white">
-              Clique ou arraste uma foto
-            </p>
-            <p className="mt-2 flex items-center gap-1.5 text-xs text-[#777]">
-              <ImagePlus size={13} />
-              PNG, JPG, WEBP
-            </p>
+            <img
+              src={previewUrl}
+              alt={`Prévia da imagem selecionada: ${selectedFile?.name}`}
+              className="absolute inset-0 h-full w-full object-contain p-6"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
           </>
         )}
+
+        <div
+          className={`relative z-10 flex flex-col items-center ${
+            selectedFile
+              ? "mt-auto w-full bg-gradient-to-t from-black/70 to-transparent px-6 pb-5 pt-10"
+              : ""
+          }`}
+        >
+          <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-full border border-white/20 text-[#999] transition-colors group-hover:border-white/35 group-hover:text-white">
+            {selectedFile ? (
+              <Check size={28} strokeWidth={1.5} />
+            ) : (
+              <Upload size={28} strokeWidth={1.5} />
+            )}
+          </div>
+
+          {selectedFile ? (
+            <>
+              <p className="max-w-[85%] truncate text-sm font-semibold text-white">
+                {selectedFile.name}
+              </p>
+              <p className="mt-2 text-xs text-[#d0d0d0]">
+                Clique para escolher outra foto
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-sm font-semibold text-[#aaa] transition-colors group-hover:text-white">
+                Clique ou arraste uma foto (opcional)
+              </p>
+              <p className="mt-2 flex items-center gap-1.5 text-xs text-[#777]">
+                <ImagePlus size={13} />
+                PNG, JPG, WEBP
+              </p>
+            </>
+          )}
+        </div>
       </div>
 
       <div className="rounded-[15px] border border-white/20 bg-[#191919] p-6">
