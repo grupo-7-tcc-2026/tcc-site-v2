@@ -47,6 +47,9 @@ export interface StatusAlagamentoResponse {
   criterio_busca?: {
     tipo?: string;
     rua?: string;
+    lat?: number;
+    long?: number;
+    raio_m?: number;
   };
   chuva_ultimas_3h_mm?: number;
   qtd_bueiros?: number;
@@ -67,6 +70,7 @@ export interface StatusAlagamentoResponse {
   acuracia_modelo?: number | null;
   analise_imagem?: {
     disponivel?: boolean;
+    erro?: string;
     tem_lixo?: boolean;
     quantidade_lixo?: number;
     assertividade?: number;
@@ -91,7 +95,7 @@ export interface StatusAlagamentoResponse {
       mAP50_95?: number;
     };
   };
-  aviso_localizacao?: boolean;
+  aviso_localizacao?: string;
   aviso_lixo?: string | null;
 }
 

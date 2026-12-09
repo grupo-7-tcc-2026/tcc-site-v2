@@ -3,15 +3,12 @@ import DistrictSelector from "./components/DistrictSelector";
 import RiskWidget from "./components/RiskWidget";
 import PrecipitationChart from "./components/PrecipitationChart";
 import { fetchDistricts } from "./districtsData";
-import distritosSP from "../assets/data/trusted_district.json";
 import {
   ClimatePrevisao,
   District,
   PhotoReportLocation,
   StatusAlagamentoResponse,
 } from "./types";
-import booleanPointInPolygon from "@turf/boolean-point-in-polygon";
-import { point } from "@turf/helpers";
 import {
   CloudRain,
   RefreshCw,
@@ -29,14 +26,25 @@ import {
 import UploadFile from "./components/UploadFile";
 import PhotoReportModal from "./components/PhotoReportModal";
 
-export default function App() {
+interface AppProps {
+  onSaveReport: (
+    location: PhotoReportLocation,
+    notice: string | undefined,
+    analysis: StatusAlagamentoResponse | undefined,
+    statusResult: Record<string, unknown> | undefined,
+  ) => void;
+  onHistory: () => void;
+  savingReport: boolean;
+  saveError: string;
+}
+
+export default function App({ onSaveReport, onHistory, savingReport, saveError }: AppProps) {
   const [selectedDistrict, setSelectedDistrict] = useState("");
   const [previsao, setPrevisao] = useState<ClimatePrevisao | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState("");
   const [districts, setDistricts] = useState<District[]>([]);
-  const hasResolvedLocation = useRef(false);
   const hasManuallySelectedDistrict = useRef(false);
   const [modalFile, setModalFile] = useState(false);
   const [photoReportLocation, setPhotoReportLocation] =
@@ -44,6 +52,8 @@ export default function App() {
   const [photoReportNotice, setPhotoReportNotice] = useState("");
   const [photoReportAnalysis, setPhotoReportAnalysis] =
     useState<StatusAlagamentoResponse | null>(null);
+  const [photoReportResult, setPhotoReportResult] =
+    useState<Record<string, unknown> | undefined>();
 
   const toggleModalFile = () => {
     setModalFile((isOpen) => !isOpen);
@@ -53,10 +63,12 @@ export default function App() {
     location: PhotoReportLocation,
     notice?: string,
     analysis?: StatusAlagamentoResponse,
+    statusResult?: Record<string, unknown>,
   ) => {
     setPhotoReportLocation(location);
     setPhotoReportNotice(notice ?? "");
     setPhotoReportAnalysis(analysis ?? null);
+    setPhotoReportResult(statusResult);
     setModalFile(false);
   };
 
@@ -65,10 +77,7 @@ export default function App() {
       setDistricts(items);
       if (!items.length) {
         setError("A API não retornou distritos.");
-      } else if (
-        !hasResolvedLocation.current &&
-        !hasManuallySelectedDistrict.current
-      ) {
+      } else if (!hasManuallySelectedDistrict.current) {
         setSelectedDistrict((current) => current || items[0].nome);
       }
     }).catch((err) => {
@@ -92,63 +101,6 @@ export default function App() {
     updateTime();
     const interval = setInterval(updateTime, 1000);
     return () => clearInterval(interval);
-  }, []);
-
-  function encontrarDistritoAproximado(latitude: number, longitude: number) {
-    const rad = (graus: number) => (graus * Math.PI) / 180;
-
-    const distanciaKm = (lat2: number, lon2: number) => {
-      const dLat = rad(lat2 - latitude);
-      const dLon = rad(lon2 - longitude);
-      const a =
-        Math.sin(dLat / 2) ** 2 +
-        Math.cos(rad(latitude)) * Math.cos(rad(lat2)) * Math.sin(dLon / 2) ** 2;
-
-      return 6371 * 2 * Math.asin(Math.sqrt(a));
-    };
-
-    const maisProximo = distritosSP.features.reduce<{
-      nome: string;
-      distancia: number;
-    } | null>((melhor, distrito) => {
-      const [latDistrito, lonDistrito] = distrito.geometry.coordinates;
-      const distancia = distanciaKm(latDistrito, lonDistrito);
-
-      return !melhor || distancia < melhor.distancia
-        ? { nome: distrito.properties.nome, distancia }
-        : melhor;
-    }, null);
-
-    return maisProximo?.nome ?? null;
-  }
-
-  useEffect(() => {
-    if (!navigator.geolocation) {
-      console.warn("Geolocalização não está disponível neste navegador.");
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        console.log(
-          "Localização do usuário:",
-          coords.latitude,
-          coords.longitude,
-        );
-        const distrito = encontrarDistritoAproximado(
-          coords.latitude,
-          coords.longitude,
-        );
-        hasResolvedLocation.current = true;
-
-        if (!distrito) {
-          console.warn("Localização fora dos distritos de São Paulo");
-        } else if (!hasManuallySelectedDistrict.current) {
-          setSelectedDistrict(distrito);
-        }
-      },
-      (error) => console.error("Erro ao obter localização:", error),
-    );
   }, []);
 
   const fetchPrevisao = async (distrito: string) => {
@@ -291,10 +243,20 @@ export default function App() {
           location={photoReportLocation}
           locationNotice={photoReportNotice}
           statusAnalysis={photoReportAnalysis ?? undefined}
+          saving={savingReport}
+          saveError={saveError}
+          onSave={() => onSaveReport(
+            photoReportLocation,
+            photoReportNotice || undefined,
+            photoReportAnalysis ?? undefined,
+            photoReportResult,
+          )}
+          onHistory={onHistory}
           onClose={() => {
             setPhotoReportLocation(null);
             setPhotoReportNotice("");
             setPhotoReportAnalysis(null);
+            setPhotoReportResult(undefined);
           }}
         />
       )}

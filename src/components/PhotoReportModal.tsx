@@ -30,7 +30,9 @@ interface PhotoReportModalProps {
   statusAnalysis?: StatusAlagamentoResponse;
   demoNotice?: string;
   saving?: boolean;
+  saveError?: string;
   onSave?: () => void;
+  onHistory?: () => void;
   onNewReport?: () => void;
   onClose: () => void;
 }
@@ -321,7 +323,7 @@ interface StatusReportDetailsProps {
   showPhoto: boolean;
 }
 
-function StatusReportDetails({
+export function StatusReportDetails({
   analysis,
   location,
   photoName,
@@ -436,7 +438,9 @@ function StatusReportDetails({
             role="status"
             className="mt-3 rounded-lg border border-amber-400/20 bg-amber-500/10 p-3 text-sm text-amber-200"
           >
-            A localização não foi encontrada em nossa base de dados disponível.
+            {typeof analysis.aviso_localizacao === "string"
+              ? analysis.aviso_localizacao
+              : "A localização não foi encontrada em nossa base de dados disponível."}
           </p>
         )}
       </section>
@@ -699,7 +703,7 @@ function StatusReportDetails({
         <HourlyProbabilityChart hours={hourlyForecast} />
       )}
 
-      {/* <section className="rounded-xl border border-white/10 bg-[#050506] p-4 sm:p-5">
+      <section className="rounded-xl border border-white/10 bg-[#050506] p-4 sm:p-5">
         <div className="flex items-center gap-2">
           <Trash2 size={16} className="text-amber-300" />
           <h3 className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-300">
@@ -708,7 +712,7 @@ function StatusReportDetails({
         </div>
         {analysis.analise_imagem?.disponivel === false ? (
           <p className="mt-4 text-sm text-slate-400">
-            A API não disponibilizou a análise visual para esta imagem.
+            {imageAnalysis.erro ?? "A API não disponibilizou a análise visual para esta imagem."}
           </p>
         ) : imageAnalysis ? (
           <>
@@ -805,7 +809,7 @@ function StatusReportDetails({
             {analysis.aviso_lixo}
           </p>
         )}
-      </section> */}
+      </section>
     </div>
   );
 }
@@ -817,7 +821,9 @@ export default function PhotoReportModal({
   statusAnalysis,
   demoNotice,
   saving = false,
+  saveError,
   onSave,
+  onHistory,
   onNewReport,
   onClose,
 }: PhotoReportModalProps) {
@@ -1175,7 +1181,14 @@ export default function PhotoReportModal({
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {!showHistory && (
+            {onHistory && (
+              <button type="button" onClick={onHistory}
+                className="flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-xs text-slate-300 transition hover:border-white/30 hover:bg-white/5">
+                <History size={15} />
+                <span>Histórico da conta</span>
+              </button>
+            )}
+            {!showHistory && (history.length > 0 || historyError) && (
               <button
                 type="button"
                 onClick={() => {
@@ -1186,7 +1199,7 @@ export default function PhotoReportModal({
                 className="flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-xs text-slate-300 transition hover:border-white/30 hover:bg-white/5"
               >
                 <History size={15} />
-                <span>Histórico</span>
+                <span>Histórico local antigo</span>
               </button>
             )}
             <button
@@ -1417,7 +1430,7 @@ export default function PhotoReportModal({
                       analysis ? "text-2xl sm:text-3xl" : "text-4xl"
                     }`}
                   >
-                    {analysis?.status ?? `${probability}%`}
+                    {analysis ? analysis.status ?? "Classificação indisponível" : `${probability}%`}
                   </strong>
                   <span className="text-xs text-slate-400">
                     {analysis
@@ -1435,7 +1448,7 @@ export default function PhotoReportModal({
                   <FileText size={15} />
                   {onNewReport ? "Gerar outro relatório" : "Gerar Outro Relatório"}
                 </button>
-                <button
+                {isCurrentReport && <button
                   type="button"
                   onClick={onSave ?? saveToHistory}
                   disabled={saving}
@@ -1443,7 +1456,7 @@ export default function PhotoReportModal({
                 >
                   <Save size={15} />
                   {saving ? "Salvando..." : "Salvar no histórico"}
-                </button>
+                </button>}
                 <button
                   type="button"
                   onClick={printReport}
@@ -1463,6 +1476,9 @@ export default function PhotoReportModal({
               <p role="alert" className="mt-3 text-right text-xs text-red-300">
                 {historyError}
               </p>
+            )}
+            {saveError && (
+              <p role="alert" className="mt-3 text-right text-xs text-red-300">{saveError}</p>
             )}
           </>
         )}

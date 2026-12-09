@@ -10,11 +10,9 @@ interface UploadFileProps {
     location: PhotoReportLocation,
     locationNotice?: string,
     analysis?: StatusAlagamentoResponse,
+    statusResult?: Record<string, unknown>,
   ) => void;
 }
-
-const locationNotice =
-  "A localização não foi encontrada em nossa base de dados disponível.";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -87,7 +85,7 @@ const readHourlyForecast = (record: JsonRecord | undefined) => {
   return hours.length ? hours : undefined;
 };
 
-const parseStatusAlagamentoResponse = (
+export const parseStatusAlagamentoResponse = (
   value: unknown,
 ): StatusAlagamentoResponse | null => {
   if (!isRecord(value)) return null;
@@ -134,9 +132,9 @@ const parseStatusAlagamentoResponse = (
     rawDrains.forEach((item) => {
       if (!isRecord(item)) return;
       const id = readNumber(item, "id_bueiro");
-      const via = readString(item, "via");
+      const via = readString(item, "via") ?? "Via não informada";
       const capacityValue = readNumber(item, "capacidade_escoamento_m3_s");
-      if (id !== undefined && via && capacityValue !== undefined) {
+      if (id !== undefined && capacityValue !== undefined) {
         drainsWithCapacity.push({
           id_bueiro: id,
           via,
@@ -156,7 +154,7 @@ const parseStatusAlagamentoResponse = (
     value,
     "aviso_localizacao",
   );
-  if (typeof value.status !== "string" && !hasLocationNotice) return null;
+  if (typeof value.status !== "string" && !hasLocationNotice && !imageAnalysis) return null;
 
   return {
     data_hora_consulta: readString(value, "data_hora_consulta"),
@@ -179,6 +177,9 @@ const parseStatusAlagamentoResponse = (
       ? {
           tipo: readString(search, "tipo"),
           rua: readString(search, "rua"),
+          lat: readNumber(search, "lat"),
+          long: readNumber(search, "long"),
+          raio_m: readNumber(search, "raio_m"),
         }
       : undefined,
     chuva_ultimas_3h_mm: readNumber(value, "chuva_ultimas_3h_mm"),
@@ -202,6 +203,7 @@ const parseStatusAlagamentoResponse = (
     analise_imagem: imageAnalysis
       ? {
           disponivel: readBoolean(imageAnalysis, "disponivel"),
+          erro: readString(imageAnalysis, "erro"),
           tem_lixo: readBoolean(imageAnalysis, "tem_lixo"),
           quantidade_lixo: readNumber(imageAnalysis, "quantidade_lixo"),
           assertividade: readNumber(imageAnalysis, "assertividade"),
@@ -224,9 +226,17 @@ const parseStatusAlagamentoResponse = (
             : undefined,
         }
       : undefined,
-    aviso_localizacao: hasLocationNotice,
+    aviso_localizacao: readString(value, "aviso_localizacao"),
     aviso_lixo: readNullableString(value.aviso_lixo),
   };
+};
+
+export const parseStatusResult = (payload: unknown) => {
+  const analysis = parseStatusAlagamentoResponse(payload);
+  if (!analysis || !isRecord(payload)) {
+    throw new Error("O servidor não retornou dados de análise do alagamento.");
+  }
+  return { analysis, statusResult: payload };
 };
 
 export default function UploadFile({
@@ -257,6 +267,10 @@ export default function UploadFile({
     if (!file) return;
     if (!acceptedFileTypes.includes(file.type)) {
       setSubmitError("Selecione uma imagem PNG, JPG ou WEBP.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setSubmitError("Envie uma imagem de até 5 MB.");
       return;
     }
 
@@ -290,10 +304,10 @@ export default function UploadFile({
     setIsSubmitting(true);
 
     try {
-      const analysis = await handlePhotoForecast(location);
-      const notice = analysis.aviso_localizacao ? locationNotice : undefined;
+      const { analysis, statusResult } = await handlePhotoForecast(location);
+      const notice = analysis.aviso_localizacao;
       setSubmitNotice(notice ?? "");
-      onCalculate(location, notice, analysis);
+      onCalculate(location, notice, analysis, statusResult);
     } catch (error) {
       console.error("Erro ao enviar foto para previsão:", error);
       setSubmitError(
@@ -308,7 +322,7 @@ export default function UploadFile({
 
   const handlePhotoForecast = async (
     location: PhotoReportLocation,
-  ): Promise<StatusAlagamentoResponse> => {
+  ): Promise<{ analysis: StatusAlagamentoResponse; statusResult: JsonRecord }> => {
     const endpoint = `${import.meta.env.VITE_APP_URL}/status-alagamento`;
     let response: Response;
     if (location.imagem) {
@@ -331,11 +345,7 @@ export default function UploadFile({
       throw new Error("O servidor retornou uma resposta inválida para o relatório.");
     }
 
-    const analysis = parseStatusAlagamentoResponse(payload);
-    if (!analysis) {
-      throw new Error("O servidor não retornou dados de análise do alagamento.");
-    }
-    return analysis;
+    return parseStatusResult(payload);
   };
 
   return (

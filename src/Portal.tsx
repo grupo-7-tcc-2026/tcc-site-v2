@@ -1,18 +1,26 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import App from "./App";
-import UploadFile from "./components/UploadFile";
-import PhotoReportModal from "./components/PhotoReportModal";
-import distritosSP from "../assets/data/trusted_district.json";
-import { ClimatePrevisao, District, StatusAlagamentoResponse } from "./types";
+import UploadFile, { parseStatusAlagamentoResponse } from "./components/UploadFile";
+import PhotoReportModal, { StatusReportDetails } from "./components/PhotoReportModal";
+import { ClimatePrevisao, PhotoReportLocation, StatusAlagamentoResponse } from "./types";
 import { LogOut, UserRound } from "lucide-react";
+import { reportFilename } from "./reportFilename";
 
 type Page = "geral" | "rua" | "historico" | "login" | "cadastro";
 type User = { id: number; name: string; email: string };
-type Report = { id: number; region: string; address: string; probability: number; is_demo: boolean; created_at: string };
+type Report = {
+  id: number;
+  region: string | null;
+  address: string | null;
+  probability: number | string | null;
+  created_at: string;
+  status_result: Record<string, unknown> | null;
+};
 type Draft = {
   address: string;
   file?: File;
   statusAnalysis?: StatusAlagamentoResponse;
+  statusResult?: Record<string, unknown>;
   locationNotice?: string;
 };
 const demoForecast = (address: string): ClimatePrevisao => ({
@@ -37,15 +45,6 @@ const API = import.meta.env.VITE_APP_URL;
 const input = "w-full rounded-lg border border-white/15 bg-[#050506] p-3 text-sm text-white focus:outline-none focus:border-red-400";
 const button = "rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-300 hover:bg-red-500/20 disabled:opacity-50";
 const panel = "rounded-2xl border border-white/10 bg-[#09090b] p-6";
-const reportRegions = ["Centro", "Norte", "Sul", "Leste", "Oeste"] as const;
-
-const isReportRegion = (value: unknown): value is District["regiao"] =>
-  typeof value === "string" &&
-  reportRegions.some((region) => region === value);
-
-const normalizeName = (value: string) =>
-  value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-
 class ApiError extends Error {
   constructor(message: string, readonly status: number) {
     super(message);
@@ -158,61 +157,23 @@ export default function Portal() {
     } finally { setBusy(false); }
   }
 
-  async function saveReport() {
-    if (!draft) return;
+  async function saveReport(report: Draft) {
+    setDraft(report);
     if (!user || !token) {
       navigate("login");
       setNotice("Faça login para salvar o relatório. Seus dados permanecem nesta aba.");
       return;
     }
-    if (!draft.file) {
-      setError(
-        "A API de relatórios exige uma imagem para salvar. Envie uma foto para guardar este relatório.",
-      );
+    if (!report.statusResult) {
+      setError("O resultado da consulta não está disponível. Gere o relatório novamente.");
       return;
     }
-
     setBusy(true);
     setError("");
     try {
-      const districtName = draft.statusAnalysis?.distrito;
-      if (!districtName) {
-        throw new Error(
-          "A análise não informou o distrito necessário para salvar o relatório.",
-        );
-      }
-
-      const probability = Object.entries(
-        draft.statusAnalysis?.probabilidades ?? {},
-      ).find(([label]) => normalizeName(label.trim()) === "alagamento")?.[1];
-      if (
-        typeof probability !== "number" ||
-        !Number.isFinite(probability) ||
-        probability < 0 ||
-        probability > 1
-      ) {
-        throw new Error(
-          "A análise não retornou uma probabilidade de alagamento válida para salvar.",
-        );
-      }
-
-      const district = distritosSP.features.find(
-        (item) =>
-          normalizeName(item.properties.nome) === normalizeName(districtName),
-      );
-      const region = district?.properties["região"];
-      if (!isReportRegion(region)) {
-        throw new Error(
-          `Não foi possível encontrar a zona do distrito "${districtName}".`,
-        );
-      }
-
       await request("/reports", { method: "POST", body: JSON.stringify({
-        region,
-        address: draft.address,
-        image: await fileBase64(draft.file),
-        probability,
-        is_demo: false,
+        status_result: report.statusResult,
+        ...(report.file ? { image: await fileBase64(report.file) } : {}),
       }) }, token);
       setShowReport(false);
       navigate("historico");
@@ -236,11 +197,17 @@ export default function Portal() {
     </nav>
     {notice && <p role="status" className="mx-auto mt-4 max-w-5xl px-6 text-sm text-emerald-300">{notice}</p>}
     {error && <p role="alert" className="mx-auto mt-4 max-w-5xl px-6 text-sm text-red-300">{error}</p>}
-    {page === "geral" ? <App /> : <main className="mx-auto max-w-5xl px-6 py-8">
+    {page === "geral" ? <App
+      savingReport={busy || sessionLoading}
+      saveError={error}
+      onHistory={() => navigate("historico")}
+      onSaveReport={(location: PhotoReportLocation, locationNotice, statusAnalysis, statusResult) =>
+        saveReport({ address: location.rua, file: location.imagem, locationNotice, statusAnalysis, statusResult })}
+    /> : <main className="mx-auto max-w-5xl px-6 py-8">
       {page === "rua" && <>
         <h1 className="mb-2 text-2xl">Previsão por rua</h1>
         <p className="mb-6 text-sm text-slate-400">Envie uma foto (opcional) e informe a localização para gerar um relatório.</p>
-        <UploadFile canCalculate onCalculate={({ imagem: photo, rua: street }, locationNotice, statusAnalysis) => {
+        <UploadFile canCalculate onCalculate={({ imagem: photo, rua: street }, locationNotice, statusAnalysis, statusResult) => {
           const address = [street].map((value) => value.trim()).filter(Boolean).join(", ");
           if (!address) {
             setError("Informe a rua.");
@@ -254,7 +221,7 @@ export default function Portal() {
             setError("Envie uma imagem de até 5 MB.");
             return;
           }
-          setDraft({ address, file: photo, statusAnalysis, locationNotice });
+          setDraft({ address, file: photo, statusAnalysis, statusResult, locationNotice });
           setShowReport(true);
           setError("");
         }} />
@@ -286,8 +253,10 @@ export default function Portal() {
       statusAnalysis={draft.statusAnalysis}
       locationNotice={draft.locationNotice}
       demoNotice={!draft.statusAnalysis ? "Exemplo fictício: a foto não foi analisada e esta previsão não utiliza dados meteorológicos. Não use este resultado para decisões de segurança." : undefined}
-      saving={busy}
-      onSave={saveReport}
+      saving={busy || sessionLoading}
+      saveError={error}
+      onSave={() => saveReport(draft)}
+      onHistory={() => navigate("historico")}
       onNewReport={() => setShowReport(false)}
       onClose={() => setShowReport(false)}
     />}
@@ -332,8 +301,11 @@ function History({ token }: { token: string }) {
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{reports.map((report) =>
         <article className={panel} key={report.id}>
           <ReportImage id={report.id} token={token} />
-          <h2 className="mt-3 font-semibold">{report.address}</h2><p className="text-sm text-slate-400">{report.region} · {new Date(report.created_at).toLocaleString("pt-BR")}</p>
-          <p className="mt-2 text-sm">{report.is_demo ? "Demonstração · " : ""}Probabilidade: {Math.round(Number(report.probability) * 100)}%</p>
+          <h2 className="mt-3 font-semibold">{reportLocation(report)}</h2>
+          <p className="text-sm text-slate-400">{new Date(report.created_at).toLocaleString("pt-BR")}</p>
+          <p className="mt-2 text-sm">{report.status_result
+            ? parseStatusAlagamentoResponse(report.status_result)?.status ?? "Classificação indisponível"
+            : "Relatório antigo"}</p>
           <div className="mt-4 flex flex-wrap gap-2">
             <button className={button} onClick={() => setSelectedReport(report)}>Ver / exportar relatório</button>
             <button className={button} onClick={() => remove(report.id)}>Excluir</button>
@@ -343,39 +315,101 @@ function History({ token }: { token: string }) {
   </section>;
 }
 
+function reportLocation(report: Report): string {
+  const analysis = report.status_result && parseStatusAlagamentoResponse(report.status_result);
+  const search = analysis?.criterio_busca;
+  if (search?.rua) return search.rua;
+  if (search?.lat !== undefined && search.long !== undefined) return `${search.lat}, ${search.long}`;
+  return report.address || "Localização não informada";
+}
+
 function HistoryReport({ report, token, onClose }: { report: Report; token: string; onClose: () => void }) {
-  const [imageReady, setImageReady] = useState(false);
+  const { url, error, loading } = useReportImage(report.id, token);
+  const [printError, setPrintError] = useState("");
+  const analysis = report.status_result && parseStatusAlagamentoResponse(report.status_result);
+  const originalTitle = useRef<string | null>(null);
+  useEffect(() => {
+    const restoreTitle = () => {
+      if (originalTitle.current !== null) {
+        document.title = originalTitle.current;
+        originalTitle.current = null;
+      }
+    };
+    window.addEventListener("afterprint", restoreTitle);
+    return () => {
+      window.removeEventListener("afterprint", restoreTitle);
+      restoreTitle();
+    };
+  }, []);
+  async function printReport() {
+    try {
+      const images = document.querySelectorAll<HTMLImageElement>("#history-report-dialog img");
+      await Promise.all(Array.from(images, (image) => image.decode()));
+      setPrintError("");
+      originalTitle.current ??= document.title;
+      document.title = reportFilename(reportLocation(report), analysis?.data_hora_consulta, report.created_at);
+      window.print();
+    } catch {
+      if (originalTitle.current !== null) {
+        document.title = originalTitle.current;
+        originalTitle.current = null;
+      }
+      setPrintError("Não foi possível preparar o relatório para impressão.");
+    }
+  }
   return <div role="dialog" aria-modal="true" aria-labelledby="history-report-title" className="print-report fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
-    <div className={`${panel} max-h-full w-full max-w-2xl overflow-y-auto`}>
-      <h2 id="history-report-title" className="text-2xl">{report.is_demo ? "Relatório demonstrativo" : "Relatório"}</h2>
-      {report.is_demo && <p className="mt-3 rounded bg-amber-500/10 p-3 text-sm text-amber-300">Exemplo fictício: a foto ainda não é analisada. Não use este resultado para decisões de segurança.</p>}
-      <p className="mt-5">Região: {report.region}</p>
-      <p>Endereço: {report.address}</p>
-      <p>Data: {new Date(report.created_at).toLocaleString("pt-BR")}</p>
-      <p className="mt-4 text-xl">{report.is_demo ? "Probabilidade ilustrativa" : "Probabilidade"}: <strong>{Math.round(Number(report.probability) * 100)}%</strong></p>
-      <div className="mt-4">
-        <p className="mb-2 text-sm">Imagem enviada</p>
-        <ReportImage id={report.id} token={token} onReady={setImageReady} />
-      </div>
+    <div id="history-report-dialog" className={`${panel} max-h-full w-full max-w-4xl overflow-y-auto`}>
+      <h2 id="history-report-title" className="mb-4 text-2xl">Relatório de alagamento</h2>
+      <p className="mb-4 text-sm text-slate-400">Salvo em: {new Date(report.created_at).toLocaleString("pt-BR")}</p>
+      {error && <p role="alert" className="mb-4 text-sm text-red-300">{error}</p>}
+      {analysis ? <StatusReportDetails analysis={analysis} location={reportLocation(report)}
+        photoName={url ? "Imagem enviada" : "Imagem não disponível"} photoUrl={url || null} showPhoto={Boolean(url)} /> :
+        <div className="space-y-3">
+          <p className="text-amber-300">{report.status_result
+            ? "Não foi possível exibir o resumo deste resultado. Consulte a resposta completa abaixo."
+            : "Relatório antigo sem a resposta completa da consulta. Seus valores podem ser demonstrativos."}</p>
+          {report.address && <p>Endereço: {report.address}</p>}
+          {report.region && <p>Região: {report.region}</p>}
+          {report.probability !== null && <p>Probabilidade registrada: {Math.round(Number(report.probability) * 100)}%</p>}
+          {url && <img src={url} alt="Imagem enviada para o relatório" className="max-h-64 max-w-full rounded-lg object-contain" />}
+        </div>}
+      {report.status_result && <details className="mt-4 rounded-lg border border-white/10 p-4">
+        <summary className="cursor-pointer text-sm">Ver resposta completa da consulta</summary>
+        <pre className="mt-3 overflow-x-auto whitespace-pre-wrap break-words text-xs text-slate-300">{JSON.stringify(report.status_result, null, 2)}</pre>
+      </details>}
+      {printError && <p role="alert" className="mt-3 text-sm text-red-300">{printError}</p>}
       <div className="mt-6 flex flex-wrap gap-3">
-        <button className={button} disabled={!imageReady} onClick={() => window.print()}>Imprimir / salvar PDF</button>
+        <button className={button} disabled={loading || Boolean(error)} onClick={printReport}>Imprimir / salvar PDF</button>
         <button className={button} onClick={onClose}>Fechar</button>
       </div>
     </div>
   </div>;
 }
 
-function ReportImage({ id, token, onReady }: { id: number; token: string; onReady?: (ready: boolean) => void }) {
+function useReportImage(id: number, token: string) {
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
     let active = true;
     let objectUrl = "";
+    setUrl("");
+    setError("");
+    setLoading(true);
     fetch(`${API.replace(/\/$/, "")}/reports/${id}/image`, { headers: { Authorization: `Bearer ${token}` } })
-      .then((response) => { if (!response.ok) throw new Error("Não foi possível carregar a imagem."); return response.blob(); })
-      .then((blob) => { if (active) { objectUrl = URL.createObjectURL(blob); setUrl(objectUrl); } })
-      .catch((err) => { if (active) setError(err instanceof Error ? err.message : "Erro ao carregar imagem."); });
+      .then((response) => { if (response.status === 404) return null; if (!response.ok) throw new Error("Não foi possível carregar a imagem."); return response.blob(); })
+      .then((blob) => { if (active && blob) { objectUrl = URL.createObjectURL(blob); setUrl(objectUrl); } })
+      .catch((err) => { if (active) setError(err instanceof Error ? err.message : "Erro ao carregar imagem."); })
+      .finally(() => { if (active) setLoading(false); });
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [id, token]);
-  return error ? <p role="alert" className="text-sm text-red-300">{error}</p> : url ? <img src={url} alt="Imagem enviada para o relatório" className={onReady ? "max-h-64 max-w-full rounded-lg object-contain" : "h-40 w-full rounded-lg object-cover"} onLoad={() => onReady?.(true)} onError={() => { onReady?.(false); setError("Não foi possível exibir a imagem. Feche e abra o relatório para tentar novamente."); }} /> : <p className="text-sm text-slate-400">Carregando imagem...</p>;
+  return { url, error, loading };
+}
+
+function ReportImage({ id, token }: { id: number; token: string }) {
+  const { url, error, loading } = useReportImage(id, token);
+  return error ? <p role="alert" className="text-sm text-red-300">{error}</p> :
+    loading ? <p className="text-sm text-slate-400">Carregando imagem...</p> :
+    url ? <img src={url} alt="Imagem enviada para o relatório" className="h-40 w-full rounded-lg object-cover" /> :
+    <p className="text-sm text-slate-400">Sem imagem salva.</p>;
 }
