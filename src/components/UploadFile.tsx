@@ -160,6 +160,7 @@ const parseStatusAlagamentoResponse = (
 
   return {
     data_hora_consulta: readString(value, "data_hora_consulta"),
+    distrito: readString(value, "distrito"),
     previsao_distrito: districtForecast
       ? {
           data: readString(districtForecast, "data"),
