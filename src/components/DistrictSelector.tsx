@@ -10,6 +10,24 @@ interface DistrictSelectorProps {
 
 type RegionTab = "Todos" | "Centro" | "Oeste" | "Sul" | "Norte" | "Leste";
 
+export function normalizeRegion(region: string | undefined): RegionTab | undefined {
+  const normalized = region
+    ?.normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/^(?:zona|z)\.?\s*/, "");
+
+  switch (normalized) {
+    case "centro": return "Centro";
+    case "oeste": return "Oeste";
+    case "sul": return "Sul";
+    case "norte": return "Norte";
+    case "leste": return "Leste";
+    default: return undefined;
+  }
+}
+
 export default function DistrictSelector({
   selectedDistrict,
   onSelectDistrict,
@@ -22,7 +40,8 @@ export default function DistrictSelector({
     const matchesSearch = d.nome.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(
       searchTerm.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     );
-    const matchesTab = activeTab === "Todos" || d.regiao === activeTab;
+    const region = normalizeRegion(d.regiao || d["região"]);
+    const matchesTab = activeTab === "Todos" || region === activeTab;
     return matchesSearch && matchesTab;
   });
 
@@ -39,7 +58,7 @@ export default function DistrictSelector({
     }
   };
 
-  const getRegionLabel = (region: "Norte" | "Sul" | "Leste" | "Oeste" | "Centro") => {
+  const getRegionLabel = (region: RegionTab | undefined) => {
     switch (region) {
       case "Norte": return "Z. Norte";
       case "Sul": return "Z. Sul";
@@ -112,7 +131,7 @@ export default function DistrictSelector({
                   <span className={`text-xs tracking-tight ${isSelected ? "text-white font-semibold" : "text-slate-300 group-hover:text-white"}`}>{district.nome}</span>
                   <span className="text-[9px] text-slate-500 font-mono truncate flex items-center gap-1 mt-1">
                     <Grid size={8} />
-                    {getRegionLabel(district.regiao)} 
+                    {getRegionLabel(normalizeRegion(district.regiao || district["região"]))}
                   </span>
                 </div>
               </button>

@@ -5,64 +5,46 @@ interface RiskWidgetProps {
   data: ClimatePrevisao;
 }
 
+export function getProbabilityColor(percentage: number): "green" | "yellow" | "red" {
+  if (percentage <= 30) return "green";
+  if (percentage <= 59) return "yellow";
+  return "red";
+}
+
 export default function RiskWidget({ data }: RiskWidgetProps) {
   const prob = data.probabilidade_dia;
   const percentage = Math.round(prob * 100);
+  const probabilityColor = getProbabilityColor(percentage);
 
   // SVG parameters for the semi-circle gauge block
   const radius = 55;
   const circumference = Math.PI * radius; // Half circle length
   const strokeDashoffset = circumference - (prob * circumference);
 
-  const getRiskColors = (risk: string) => {
-    if (!risk) {
+  const getProbabilityColors = (color: "green" | "yellow" | "red") => {
+    switch (color) {
+      case "green":
       return {
-        bg: "bg-green-500/10 border-green-500/20",
         badge: "bg-green-500/20 text-green-400 border border-green-500/30",
-        text: "text-green-400",
         glow: "shadow-[0_0_10px_rgba(34,197,94,0.1)]",
-        stroke: "stroke-green-500"
+        stroke: "stroke-green-500",
       };
-    } else {
-
-      switch (risk.toLowerCase()) {
-        case "muito alto":
-          return {
-            bg: "bg-red-500/10 border-red-500/20",
-            badge: "bg-red-700 text-white",
-            text: "text-red-400",
-            glow: "shadow-[0_0_15px_rgba(239,68,68,0.15)]",
-            stroke: "stroke-red-600"
-          };
-        case "alto":
-          return {
-            bg: "bg-orange-500/10 border-orange-500/20",
-            badge: "bg-orange-600 text-white",
-            text: "text-orange-400",
-            glow: "shadow-[0_0_12px_rgba(249,115,22,0.15)]",
-            stroke: "stroke-orange-500"
-          };
-        case "médio":
-          return {
-            bg: "bg-yellow-500/10 border-yellow-500/20",
-            badge: "bg-yellow-500/20 text-yellow-500 border border-yellow-500/30",
-            text: "text-yellow-400",
-            glow: "shadow-[0_0_10px_rgba(234,179,8,0.1)]",
-            stroke: "stroke-yellow-500"
-          };
-        default:
-          return {
-            bg: "bg-green-500/10 border-green-500/20",
-            badge: "bg-green-500/20 text-green-400 border border-green-500/30",
-            text: "text-green-400",
-            glow: "shadow-[0_0_10px_rgba(34,197,94,0.1)]",
-            stroke: "stroke-green-500"
-          };
-      }
+      case "yellow":
+        return {
+          badge: "bg-yellow-500/20 text-yellow-400 border border-yellow-500/30",
+          glow: "shadow-[0_0_10px_rgba(234,179,8,0.1)]",
+          stroke: "stroke-yellow-500",
+        };
+      case "red":
+        return {
+          badge: "bg-red-500/20 text-red-400 border border-red-500/30",
+          glow: "shadow-[0_0_15px_rgba(239,68,68,0.15)]",
+          stroke: "stroke-red-500",
+        };
     }
   };
 
-  const riskStyle = getRiskColors(data.nivel_risco);
+  const riskStyle = getProbabilityColors(probabilityColor);
 
   return (
     <div id="risk-widget-root" className="grid grid-cols-1 md:grid-cols-12 gap-5">
@@ -71,8 +53,8 @@ export default function RiskWidget({ data }: RiskWidgetProps) {
         <span className="absolute top-4 left-5 text-[10px] uppercase tracking-widest text-slate-500 font-bold font-mono">Probabilidade do Dia</span>
         
         {/* Radial Semi Circle Gauge */}
-        <div className="relative flex items-center justify-center w-full max-w-[170px] aspect-square mt-7 mb-2">
-          <svg className="w-full h-full transform -rotate-180" viewBox="0 0 130 90">
+        <div className="flex flex-col items-center w-full max-w-[170px] mt-7 mb-2">
+          <svg className="w-full transform -rotate-180" viewBox="0 0 130 90">
             {/* Background semi circle */}
             <path
               d="M 15 80 A 50 50 0 1 1 115 80"
@@ -93,8 +75,7 @@ export default function RiskWidget({ data }: RiskWidgetProps) {
             />
           </svg>
 
-          {/* Floating Percent Label */}
-          <div className="absolute inset-0 flex flex-col items-center justify-end pb-3">
+          <div className="flex flex-col items-center mt-2">
             <span className="text-4xl font-light text-white font-sans tracking-tight">{percentage}%</span>
             <span className={`text-[9px] uppercase font-bold tracking-[0.1em] px-2.5 py-0.5 rounded mt-2 ${riskStyle.badge} ${riskStyle.glow}`}>
               Risco {data.nivel_risco}

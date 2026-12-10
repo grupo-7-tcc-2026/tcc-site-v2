@@ -103,6 +103,7 @@ export interface District {
   id: number;
   nome: string;
   regiao: "Norte" | "Sul" | "Leste" | "Oeste" | "Centro";
+  região?: string;
   lat: number;
   long: number;
 }
