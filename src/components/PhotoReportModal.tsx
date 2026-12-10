@@ -22,9 +22,9 @@ import {
   PhotoReportLocation,
   StatusAlagamentoResponse,
 } from "../types";
+import { parseImageAnalysis } from "./UploadFile";
 
-interface PhotoReportModalProps {
-  forecast: ClimatePrevisao;
+interface PhotoReportModalProps {  forecast: ClimatePrevisao;
   location: PhotoReportLocation;
   locationNotice?: string;
   statusAnalysis?: StatusAlagamentoResponse;
@@ -56,6 +56,11 @@ const formatNumber = (value: number | undefined, maximumFractionDigits = 2) =>
 const formatPercent = (value: number | undefined) =>
   typeof value === "number" && Number.isFinite(value)
     ? `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%`
+    : "Não informado";
+
+const formatPercentValue = (value: number | undefined) =>
+  typeof value === "number" && Number.isFinite(value)
+    ? `${formatNumber(value)}%`
     : "Não informado";
 
 const formatDateTime = (value: string | undefined) => {
@@ -136,7 +141,7 @@ const isStatusAnalysis = (
             if (!isRecord(detection) || !isFiniteNumber(detection.confianca)) {
               return false;
             }
-            const box = detection.caixa;
+            const box = detection.coordenadas;
             return (
               box === undefined ||
               (isRecord(box) &&
@@ -152,6 +157,18 @@ const isStatusAnalysis = (
     }
   }
   return true;
+};
+
+const migrateSavedReport = (report: SavedPhotoReport): SavedPhotoReport => {
+  const image = report.statusAnalysis?.analise_imagem;
+  if (!report.statusAnalysis || !image) return report;
+  return {
+    ...report,
+    statusAnalysis: {
+      ...report.statusAnalysis,
+      analise_imagem: parseImageAnalysis(image as Record<string, unknown>),
+    },
+  };
 };
 
 const isSavedPhotoReport = (value: unknown): value is SavedPhotoReport => {
@@ -365,27 +382,20 @@ export function StatusReportDetails({
     "não alagamento": "bg-emerald-400",
   };
   const imageAnalysis = analysis.analise_imagem;
-  const metrics = imageAnalysis?.metricas_modelo;
   const [photoDimensions, setPhotoDimensions] = useState<{
     width: number;
     height: number;
   } | null>(null);
   const overlayWidth =
-    imageAnalysis?.imagem?.largura || photoDimensions?.width || 0;
+    imageAnalysis?.largura_imagem || photoDimensions?.width || 0;
   const overlayHeight =
-    imageAnalysis?.imagem?.altura || photoDimensions?.height || 0;
+    imageAnalysis?.altura_imagem || photoDimensions?.height || 0;
   const boxDetections =
-    imageAnalysis?.deteccoes?.filter((detection) => detection.caixa) ?? [];
+    imageAnalysis?.deteccoes?.filter((detection) => detection.coordenadas) ?? [];
   const capacityStats: Array<[string, number | undefined]> = [
     ["Mínima", analysis.capacidade_escoamento_m3_s?.min],
     ["Média", analysis.capacidade_escoamento_m3_s?.media],
     ["Máxima", analysis.capacidade_escoamento_m3_s?.max],
-  ];
-  const imageStats: Array<[string, number | undefined]> = [
-    ["Precisão", metrics?.precisao],
-    ["Recall", metrics?.recall],
-    ["mAP50", metrics?.mAP50],
-    ["mAP50–95", metrics?.mAP50_95],
   ];
   const hourlyForecast = analysis.previsao_distrito?.horarios ?? [];
 
@@ -551,7 +561,7 @@ export function StatusReportDetails({
                     aria-label={`Contornos de ${boxDetections.length} objetos reconhecidos na imagem`}
                   >
                     {imageAnalysis?.deteccoes?.map((detection, index) => {
-                      const box = detection.caixa;
+                      const box = detection.coordenadas;
                       if (!box) return null;
                       const x1 = Math.max(0, Math.min(overlayWidth, box.x1));
                       const y1 = Math.max(0, Math.min(overlayHeight, box.y1));
@@ -719,18 +729,6 @@ export function StatusReportDetails({
             <div className="mt-4 grid gap-3 sm:grid-cols-3">
               <div className="rounded-lg border border-white/5 bg-white/[0.03] p-3">
                 <span className="text-[10px] uppercase tracking-wider text-slate-500">
-                  Classificação
-                </span>
-                <p className="mt-1 text-sm text-white">
-                  {imageAnalysis.tem_lixo === undefined
-                    ? "Não informada"
-                    : imageAnalysis.tem_lixo
-                      ? "Resíduos detectados"
-                      : "Nenhum resíduo detectado"}
-                </p>
-              </div>
-              <div className="rounded-lg border border-white/5 bg-white/[0.03] p-3">
-                <span className="text-[10px] uppercase tracking-wider text-slate-500">
                   Itens classificados
                 </span>
                 <p className="mt-1 text-sm text-white">
@@ -739,42 +737,27 @@ export function StatusReportDetails({
               </div>
               <div className="rounded-lg border border-white/5 bg-white/[0.03] p-3">
                 <span className="text-[10px] uppercase tracking-wider text-slate-500">
-                  Confiança da análise visual
+                  Confiança média
                 </span>
                 <p className="mt-1 text-sm text-white">
-                  {formatPercent(imageAnalysis.assertividade)}
+                  {formatPercentValue(imageAnalysis.confianca_media)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-white/5 bg-white/[0.03] p-3">
+                <span className="text-[10px] uppercase tracking-wider text-slate-500">
+                  Área ocupada (estimada)
+                </span>
+                <p className="mt-1 text-sm text-white">
+                  {formatPercentValue(imageAnalysis.percentual_area_ocupada_estimado)}
                 </p>
               </div>
             </div>
-            {(imageAnalysis.imagem || imageAnalysis.confianca_minima !== undefined) && (
+            {(imageAnalysis.largura_imagem !== undefined || imageAnalysis.metrica_area) && (
               <p className="mt-3 text-[11px] text-slate-500">
-                {imageAnalysis.imagem &&
-                  `Imagem analisada: ${formatNumber(imageAnalysis.imagem.largura, 0)} × ${formatNumber(imageAnalysis.imagem.altura, 0)} px.`}{" "}
-                {imageAnalysis.confianca_minima !== undefined &&
-                  `Limiar mínimo de confiança: ${formatPercent(imageAnalysis.confianca_minima)}.`}
+                {imageAnalysis.largura_imagem !== undefined &&
+                  `Imagem analisada: ${formatNumber(imageAnalysis.largura_imagem, 0)} × ${formatNumber(imageAnalysis.altura_imagem, 0)} px.`}{" "}
+                {imageAnalysis.metrica_area}
               </p>
-            )}
-            {metrics && (
-              <div className="mt-4 border-t border-white/10 pt-4">
-                <div className="mb-3 flex items-center gap-2">
-                  <Gauge size={14} className="text-slate-400" />
-                  <p className="text-[10px] uppercase tracking-[0.14em] text-slate-400">
-                    Métricas do detector de imagem
-                  </p>
-                </div>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  {imageStats.map(([label, value]) => (
-                    <div key={label} className="text-sm">
-                      <span className="block text-[10px] text-slate-500">{label}</span>
-                      <strong className="text-slate-200">{formatPercent(value)}</strong>
-                    </div>
-                  ))}
-                </div>
-                <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
-                  Essas métricas descrevem o detector de resíduos avaliado; não são
-                  medidas de acurácia do classificador de alagamento.
-                </p>
-              </div>
             )}
             {imageAnalysis.deteccoes?.length ? (
               <div className="mt-4 border-t border-white/10 pt-4">
@@ -788,7 +771,7 @@ export function StatusReportDetails({
                       className="rounded-lg border border-white/5 bg-white/[0.03] p-3"
                     >
                       <span className="block text-[10px] text-slate-500">
-                        Item {index + 1}
+                        {detection.classe ?? "Item"} {index + 1}
                       </span>
                       <strong className="text-sm text-slate-200">
                         {formatPercent(detection.confianca)}
@@ -849,7 +832,6 @@ export default function PhotoReportModal({
     .filter(([, value]) => Number.isFinite(value))
     .sort(([, first], [, second]) => second - first);
   const imageAnalysis = analysis?.analise_imagem;
-  const imageMetrics = imageAnalysis?.metricas_modelo;
   const riskColor =
     report.forecast.nivel_risco.toLowerCase().includes("alto")
       ? "text-red-300 border-red-400/20 bg-red-500/10"
@@ -891,7 +873,7 @@ export default function PhotoReportModal({
       if (!Array.isArray(parsed)) {
         throw new Error("Formato de histórico inválido.");
       }
-      setHistory(parsed.filter(isSavedPhotoReport));
+      setHistory(parsed.filter(isSavedPhotoReport).map(migrateSavedReport));
     } catch {
       setHistoryError("Não foi possível carregar o histórico salvo neste navegador.");
     }
@@ -980,24 +962,15 @@ export default function PhotoReportModal({
           "",
           "ANÁLISE DA IMAGEM",
           `Análise disponível: ${
-            imageAnalysis?.disponivel === undefined
-              ? "Não informado"
-              : imageAnalysis.disponivel
-                ? "Sim"
-                : "Não"
+            !imageAnalysis ? "Não informado" : imageAnalysis.disponivel === false ? "Não" : "Sim"
           }`,
           `Objetos classificados como resíduos: ${
             imageAnalysis?.quantidade_lixo === undefined
               ? "Não informado"
               : imageAnalysis.quantidade_lixo
           }`,
-          `Assertividade da análise visual: ${formatPercent(
-            imageAnalysis?.assertividade,
-          )}`,
-          `Precisão do detector: ${formatPercent(imageMetrics?.precisao)}`,
-          `Recall do detector: ${formatPercent(imageMetrics?.recall)}`,
-          `mAP50: ${formatPercent(imageMetrics?.mAP50)}`,
-          `mAP50-95: ${formatPercent(imageMetrics?.mAP50_95)}`,
+          `Confiança média da análise visual: ${formatPercentValue(imageAnalysis?.confianca_media)}`,
+          `Área ocupada estimada: ${formatPercentValue(imageAnalysis?.percentual_area_ocupada_estimado)}`,
           `Confiança por detecção: ${
             imageAnalysis?.deteccoes
               ?.map((detection) => formatPercent(detection.confianca))

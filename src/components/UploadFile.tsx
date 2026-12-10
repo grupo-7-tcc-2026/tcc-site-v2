@@ -85,6 +85,92 @@ const readHourlyForecast = (record: JsonRecord | undefined) => {
   return hours.length ? hours : undefined;
 };
 
+type ImageAnalysis = NonNullable<StatusAlagamentoResponse["analise_imagem"]>;
+type Box = { x1: number; y1: number; x2: number; y2: number };
+
+const areaMetric =
+  "Uniao das areas das caixas delimitadoras em relacao a area total da imagem.";
+
+const unionAreaPercent = (boxes: Box[], width: number, height: number) => {
+  const clipped = boxes
+    .map((b) => ({
+      x1: Math.max(0, b.x1),
+      y1: Math.max(0, b.y1),
+      x2: Math.min(width, b.x2),
+      y2: Math.min(height, b.y2),
+    }))
+    .filter((b) => b.x2 > b.x1 && b.y2 > b.y1);
+  const xs = [...new Set(clipped.flatMap((b) => [b.x1, b.x2]))].sort((a, b) => a - b);
+  let area = 0;
+  for (let i = 0; i < xs.length - 1; i++) {
+    const spans = clipped
+      .filter((b) => b.x1 <= xs[i] && b.x2 >= xs[i + 1])
+      .map((b) => [b.y1, b.y2] as const)
+      .sort((a, b) => a[0] - b[0]);
+    let covered = 0;
+    let end = -Infinity;
+    for (const [start, stop] of spans) {
+      covered += Math.max(0, stop - Math.max(start, end));
+      end = Math.max(end, stop);
+    }
+    area += covered * (xs[i + 1] - xs[i]);
+  }
+  return Math.round((area / (width * height)) * 10000) / 100;
+};
+
+// Aceita o formato atual e o antigo (caixa, imagem{largura,altura}, assertividade),
+// ainda presente em relatórios salvos; campos descontinuados são descartados.
+export const parseImageAnalysis = (raw: JsonRecord): ImageAnalysis => {
+  const legacyImage = readRecord(raw, "imagem");
+  const width = readNumber(raw, "largura_imagem") ?? (legacyImage && readNumber(legacyImage, "largura"));
+  const height = readNumber(raw, "altura_imagem") ?? (legacyImage && readNumber(legacyImage, "altura"));
+
+  const detections: NonNullable<ImageAnalysis["deteccoes"]> = [];
+  if (Array.isArray(raw.deteccoes)) {
+    raw.deteccoes.forEach((item) => {
+      if (!isRecord(item)) return;
+      const confidence = readNumber(item, "confianca");
+      if (confidence === undefined) return;
+      const box = readRecord(item, "coordenadas") ?? readRecord(item, "caixa");
+      const x1 = box && readNumber(box, "x1");
+      const y1 = box && readNumber(box, "y1");
+      const x2 = box && readNumber(box, "x2");
+      const y2 = box && readNumber(box, "y2");
+      detections.push({
+        classe: readString(item, "classe") ?? "lixo",
+        confianca: confidence,
+        coordenadas:
+          x1 !== undefined && y1 !== undefined && x2 !== undefined && y2 !== undefined
+            ? { x1, y1, x2, y2 }
+            : undefined,
+      });
+    });
+  }
+  detections.sort((first, second) => second.confianca - first.confianca);
+
+  const legacyAccuracy = readNumber(raw, "assertividade");
+  let area = readNumber(raw, "percentual_area_ocupada_estimado");
+  if (area === undefined && width && height) {
+    const boxes = detections.flatMap((d) => (d.coordenadas ? [d.coordenadas] : []));
+    if (boxes.length || detections.length === 0) area = unionAreaPercent(boxes, width, height);
+  }
+
+  return {
+    ...(readBoolean(raw, "disponivel") === false ? { disponivel: false } : {}),
+    erro: readString(raw, "erro"),
+    imagem: readString(raw, "imagem"),
+    largura_imagem: width,
+    altura_imagem: height,
+    quantidade_lixo: readNumber(raw, "quantidade_lixo"),
+    confianca_media:
+      readNumber(raw, "confianca_media") ??
+      (legacyAccuracy === undefined ? undefined : Math.round(legacyAccuracy * 10000) / 100),
+    percentual_area_ocupada_estimado: area,
+    metrica_area: readString(raw, "metrica_area") ?? (area === undefined ? undefined : areaMetric),
+    deteccoes: detections,
+  };
+};
+
 export const parseStatusAlagamentoResponse = (
   value: unknown,
 ): StatusAlagamentoResponse | null => {
@@ -94,36 +180,6 @@ export const parseStatusAlagamentoResponse = (
   const capacity = readRecord(value, "capacidade_escoamento_m3_s");
   const districtForecast = readRecord(value, "previsao_distrito");
   const imageAnalysis = readRecord(value, "analise_imagem");
-  const image = imageAnalysis && readRecord(imageAnalysis, "imagem");
-  const modelMetrics =
-    imageAnalysis && readRecord(imageAnalysis, "metricas_modelo");
-  const rawDetections = imageAnalysis?.deteccoes;
-  const detections: Array<{
-    confianca: number;
-    caixa?: { x1: number; y1: number; x2: number; y2: number };
-  }> = [];
-  if (Array.isArray(rawDetections)) {
-    rawDetections.forEach((item) => {
-      if (!isRecord(item)) return;
-      const confidence = readNumber(item, "confianca");
-      if (confidence === undefined) return;
-
-      const box = readRecord(item, "caixa");
-      const x1 = box && readNumber(box, "x1");
-      const y1 = box && readNumber(box, "y1");
-      const x2 = box && readNumber(box, "x2");
-      const y2 = box && readNumber(box, "y2");
-      const caixa =
-        x1 !== undefined &&
-        y1 !== undefined &&
-        x2 !== undefined &&
-        y2 !== undefined
-          ? { x1, y1, x2, y2 }
-          : undefined;
-
-      detections.push({ confianca: confidence, caixa });
-    });
-  }
   const drainsWithCapacity: NonNullable<
     StatusAlagamentoResponse["bueiros_menor_capacidade"]
   > = [];
@@ -200,32 +256,7 @@ export const parseStatusAlagamentoResponse = (
       value.acuracia_modelo === null
         ? null
         : readNumber(value, "acuracia_modelo"),
-    analise_imagem: imageAnalysis
-      ? {
-          disponivel: readBoolean(imageAnalysis, "disponivel"),
-          erro: readString(imageAnalysis, "erro"),
-          tem_lixo: readBoolean(imageAnalysis, "tem_lixo"),
-          quantidade_lixo: readNumber(imageAnalysis, "quantidade_lixo"),
-          assertividade: readNumber(imageAnalysis, "assertividade"),
-          confianca_minima: readNumber(imageAnalysis, "confianca_minima"),
-          imagem: image
-            ? {
-                largura: readNumber(image, "largura"),
-                altura: readNumber(image, "altura"),
-              }
-            : undefined,
-          deteccoes: detections
-            .sort((first, second) => second.confianca - first.confianca),
-          metricas_modelo: modelMetrics
-            ? {
-                precisao: readNumber(modelMetrics, "precisao"),
-                recall: readNumber(modelMetrics, "recall"),
-                mAP50: readNumber(modelMetrics, "mAP50"),
-                mAP50_95: readNumber(modelMetrics, "mAP50_95"),
-              }
-            : undefined,
-        }
-      : undefined,
+    analise_imagem: imageAnalysis ? parseImageAnalysis(imageAnalysis) : undefined,
     aviso_localizacao: readString(value, "aviso_localizacao"),
     aviso_lixo: readNullableString(value.aviso_lixo),
   };

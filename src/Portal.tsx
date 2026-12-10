@@ -10,7 +10,6 @@ type Page = "geral" | "rua" | "historico" | "login" | "cadastro";
 type User = { id: number; name: string; email: string };
 type Report = {
   id: number;
-  region: string | null;
   address: string | null;
   probability: number | string | null;
   created_at: string;
@@ -371,7 +370,6 @@ function HistoryReport({ report, token, onClose }: { report: Report; token: stri
             ? "Não foi possível exibir o resumo deste resultado. Consulte a resposta completa abaixo."
             : "Relatório antigo sem a resposta completa da consulta. Seus valores podem ser demonstrativos."}</p>
           {report.address && <p>Endereço: {report.address}</p>}
-          {report.region && <p>Região: {report.region}</p>}
           {report.probability !== null && <p>Probabilidade registrada: {Math.round(Number(report.probability) * 100)}%</p>}
           {url && <img src={url} alt="Imagem enviada para o relatório" className="max-h-64 max-w-full rounded-lg object-contain" />}
         </div>}

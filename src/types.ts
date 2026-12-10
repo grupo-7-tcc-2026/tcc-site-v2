@@ -71,29 +71,23 @@ export interface StatusAlagamentoResponse {
   analise_imagem?: {
     disponivel?: boolean;
     erro?: string;
-    tem_lixo?: boolean;
+    imagem?: string;
+    largura_imagem?: number;
+    altura_imagem?: number;
     quantidade_lixo?: number;
-    assertividade?: number;
-    confianca_minima?: number;
-    imagem?: {
-      largura?: number;
-      altura?: number;
-    };
+    confianca_media?: number;
+    percentual_area_ocupada_estimado?: number;
+    metrica_area?: string;
     deteccoes?: Array<{
+      classe?: string;
       confianca: number;
-      caixa?: {
+      coordenadas?: {
         x1: number;
         y1: number;
         x2: number;
         y2: number;
       };
     }>;
-    metricas_modelo?: {
-      precisao?: number;
-      recall?: number;
-      mAP50?: number;
-      mAP50_95?: number;
-    };
   };
   aviso_localizacao?: string;
   aviso_lixo?: string | null;
