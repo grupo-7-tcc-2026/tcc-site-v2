@@ -173,6 +173,7 @@ export default function Portal() {
     try {
       await request("/reports", { method: "POST", body: JSON.stringify({
         status_result: report.statusResult,
+        address: report.address,
         ...(report.file ? { image: await fileBase64(report.file) } : {}),
       }) }, token);
       setShowReport(false);
@@ -316,11 +317,12 @@ function History({ token }: { token: string }) {
 }
 
 function reportLocation(report: Report): string {
+  if (report.address) return report.address;
   const analysis = report.status_result && parseStatusAlagamentoResponse(report.status_result);
   const search = analysis?.criterio_busca;
   if (search?.rua) return search.rua;
   if (search?.lat !== undefined && search.long !== undefined) return `${search.lat}, ${search.long}`;
-  return report.address || "Localização não informada";
+  return "Localização não informada";
 }
 
 function HistoryReport({ report, token, onClose }: { report: Report; token: string; onClose: () => void }) {
