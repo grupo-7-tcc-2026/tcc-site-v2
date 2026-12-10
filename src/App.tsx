@@ -252,14 +252,6 @@ export default function App() {
                 {selectedDistrict || "Selecione um distrito"}
               </h2>
             </div>
-            <button
-              id="calcula-previsao-com-foto"
-              className="flex items-center gap-2 bg-[#09090B] hover:bg-[#cba625] hover:text-white transition-all font-bold py-2 px-4 rounded border border-white/10 text-[13px] uppercase tracking-wider text-slate-400 disabled:opacity-50 cursor-pointer font-mono"
-              onClick={toggleModalFile}
-            >
-              <ImagePlus size={12} />
-              Calcular Previsão com Foto
-            </button>
           </div>
         </div>
       </div>
